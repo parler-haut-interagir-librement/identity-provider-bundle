@@ -34,7 +34,7 @@ final class LinksTest extends TestCase
 
     public function testALinkVerifiesItsAddressOnce(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $links = new SignedLinks(self::SECRET, $services->clock);
         $account = $services->account();
         $link = $links->sign(SignedLinks::VERIFY, $account);
@@ -52,7 +52,7 @@ final class LinksTest extends TestCase
 
     public function testAResetLinkStopsWorkingOnceThePasswordChangedOrItExpired(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $links = new SignedLinks(self::SECRET, $services->clock, 100, 60);
         $account = $services->account();
         $link = $links->sign(SignedLinks::RESET, $account);
@@ -73,7 +73,7 @@ final class LinksTest extends TestCase
 
     public function testTheLinksSentByEmail(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $mailer = new RecordingMailer();
         $links = new AccountLinks(new SignedLinks(self::SECRET, $services->clock), $this->urls(), $services->accounts, $services->journal, $mailer);
         $account = $services->account();
@@ -113,9 +113,54 @@ final class LinksTest extends TestCase
         self::assertNull($links->account(SignedLinks::RESET, $query['account'], (int) $query['expires'], $query['signature']));
     }
 
+    public function testALinkConfirmsTheAddressThatWaitsOnceAndTheFormerOneIsTold(): void
+    {
+        $services = new Services($this->systemNow());
+        $mailer = new RecordingMailer();
+        $signed = new SignedLinks(self::SECRET, $services->clock, 100, 60);
+        $links = new AccountLinks($signed, $this->urls(), $services->accounts, $services->journal, $mailer);
+        $account = $services->account();
+        $links->sendEmailChange($account);
+        self::assertArrayNotHasKey(0, $mailer->sent, 'no change waits, no link');
+
+        $account->requestEmailChange('ada@lovelace.example');
+        $links->sendEmailChange($account);
+        [$message, $id, $url] = $mailer->message(0);
+        self::assertSame(['change', $account->id()], [$message, $id]);
+        self::assertStringStartsWith('https://id.example/confirm-email?account='.$account->id().'&expires='.($services->clock->now()->getTimestamp() + 100).'&signature=', $url);
+        self::assertStringNotContainsString('ada', $url);
+
+        $query = Query::of($url);
+        self::assertNull($links->account(SignedLinks::CHANGE, $query['account'], (int) $query['expires'], $query['signature']), 'the account stored waits for no address yet');
+        $services->accounts->save($account);
+        self::assertEquals($account, $links->account(SignedLinks::CHANGE, $query['account'], (int) $query['expires'], $query['signature']));
+        self::assertNull($links->account(SignedLinks::VERIFY, $query['account'], (int) $query['expires'], $query['signature']));
+
+        // Another address asked for meanwhile, or the change made, ends the link.
+        $account->requestEmailChange('countess@lovelace.example');
+        self::assertFalse($signed->verify(SignedLinks::CHANGE, $account, (int) $query['expires'], $query['signature']));
+        $account->requestEmailChange('ada@lovelace.example');
+        self::assertTrue($signed->verify(SignedLinks::CHANGE, $account, (int) $query['expires'], $query['signature']));
+        $account->confirmEmailChange($services->clock->now());
+        self::assertFalse($signed->verify(SignedLinks::CHANGE, $account, (int) $query['expires'], $query['signature']));
+
+        $links->sendEmailChanged($account, 'ada@example.com');
+        self::assertSame(['changed', $account->id(), 'ada@example.com'], $mailer->message(1));
+
+        // Without a mailer, nothing is sent and nothing fails.
+        $silent = new AccountLinks($signed, $this->urls(), $services->accounts, $services->journal);
+        $account->requestEmailChange('countess@lovelace.example');
+        $silent->sendEmailChange($account);
+        $silent->sendEmailChanged($account, 'ada@example.com');
+
+        $account->cancelEmailChange();
+        $links->sendEmailChange($account);
+        self::assertSame(['', '', ''], $mailer->message(2), 'no change waits any more');
+    }
+
     public function testAStoredLinkWorksOnceAndCanBeRevoked(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $tokens = new InMemoryLinkTokenRepository();
         $links = new SignedLinks(self::SECRET, $services->clock, 100, 60, $tokens);
         $account = $services->account();
@@ -168,7 +213,7 @@ final class LinksTest extends TestCase
 
     public function testTheLinksOfAnAccountAreRevokedAndJournaled(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $stored = new SignedLinks(self::SECRET, $services->clock, tokens: new InMemoryLinkTokenRepository());
         $links = new AccountLinks($stored, $this->urls(), $services->accounts, $services->journal);
         $account = $services->account();
@@ -192,7 +237,7 @@ final class LinksTest extends TestCase
 
     public function testAChangeThatFailsLeavesTheLinkWorking(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $tokens = new InMemoryLinkTokenRepository();
         $transactions = new class($tokens) implements Transactions {
             public int $rollbacks = 0;
@@ -245,7 +290,7 @@ final class LinksTest extends TestCase
 
     public function testWithoutMailerNothingIsSent(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $links = new AccountLinks(new SignedLinks(self::SECRET, $services->clock), $this->urls(), $services->accounts, $services->journal);
         $links->sendVerification($services->account());
         $links->requestPasswordReset('ada@example.com');
@@ -255,7 +300,7 @@ final class LinksTest extends TestCase
 
     public function testALinkIsGeneratedOnTheOriginWhenThereIsOne(): void
     {
-        $services = new Services(date('Y-m-d H:i:s'));
+        $services = new Services($this->systemNow());
         $origin = new class implements LinkOrigin {
             public int $generated = 0;
 
@@ -274,11 +319,21 @@ final class LinksTest extends TestCase
         self::assertSame(1, $origin->generated);
     }
 
+    /**
+     * The links are also checked against the system clock (SignatureHasher), and the MockClock of the fixture reads
+     * its time in UTC: the wall time of the default time zone would put it hours away from the system clock.
+     */
+    private function systemNow(): string
+    {
+        return gmdate('Y-m-d H:i:s');
+    }
+
     private function urls(): UrlGenerator
     {
         $routes = new RouteCollection();
         $routes->add(AccountLinks::VERIFY_ROUTE, new Route('/verify-email'));
         $routes->add(AccountLinks::RESET_ROUTE, new Route('/reset-password'));
+        $routes->add(AccountLinks::CHANGE_ROUTE, new Route('/confirm-email'));
 
         return new UrlGenerator($routes, new RequestContext(host: 'id.example', scheme: 'https'));
     }

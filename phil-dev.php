@@ -51,6 +51,8 @@ return [
             'FalseValue' => [
                 'ignoreSourceCodeByRegex' => [
                     '\\$lock = \\$this->locks->createLock\\(self::LOCK, autoRelease: false\\);',
+                    // So is the semaphore of the password checks.
+                    '\\$semaphore = \\$this->semaphores->createSemaphore\\(self::RESOURCE, \\$this->slots, ttlInSecond: self::TTL, autoRelease: false\\);',
                     // A file that cannot be read gives false, and `true` is refused by the `is_string()` that follows, with
                     // the same message.
                     '\\$material = is_file\\(\\$path\\) && is_readable.*',
@@ -73,9 +75,16 @@ return [
                     'throw Refused::because\\(\'client\\.scope_unknown.*',
                 ],
             ],
-            // `http_build_query()` leaves out the nulls, and the scope of an access token is never empty.
+            // Revoking a family twice changes nothing: the mark is kept once and the tokens already revoked stay so. The
+            // erasure revokes each family once only to spare the second write.
+            'UnwrapArrayUnique' => [
+                'ignoreSourceCodeByRegex' => ['foreach \\(array_unique\\(array_map\\(static fn \\(IssuedToken \\$token\\): string => \\$token->family\\(\\), \\$tokens\\)\\) as \\$family\\) \\{'],
+            ],
+            // `http_build_query()` leaves out the nulls, and the scope of an access token is never empty. OpenSSL builds the
+            // same RSA key whether the empty Chinese remainder members are passed or left out.
             'UnwrapArrayFilter' => [
                 'ignoreSourceCodeByRegex' => [
+                    '\\? \\[\'rsa\' => array_filter\\(.*',
                     'return QueryString::append\\(.*array_filter\\(.*',
                     '\\$accessToken = Jws::encode\\(array_filter.*',
                     'return QueryString::append\\(\\(string\\) \\$this->redirectUri, array_filter\\(\\[',
@@ -103,7 +112,14 @@ return [
                     // OpenSSL always parses a certificate it has read, so `$parsed` is an array; a version 1 or 2 certificate
                     // has no extensions, and the basic constraints that follow refuse it.
                     'if \\(!\\\\is_array\\(\\$parsed\\) \\|\\| 2 !==.*',
+                    // `openssl_sign()` writes a string exactly when it succeeds: the two checks fail together.
+                    'if \\(!openssl_sign\\(\\$input, \\$signature.*',
                 ],
+            ],
+            // OpenSSL builds a key from whatever members the checks of `of()` let through, even a point off the curve:
+            // the refusal is a guard no test input reaches.
+            'Throw_' => [
+                'ignoreSourceCodeByRegex' => ['return \\$key instanceof OpenSSLAsymmetricKey \\? \\$key : throw.*'],
             ],
             // OpenSSL always parses a certificate it has read: `$parsed` is an array, and its validity dates are integers.
             // A key that is not there reads as null, which `??` takes as it takes an empty array. A file is read only after
@@ -169,6 +185,14 @@ return [
             'jwt' => 'tests/Fuzz/jwt.php',
             'authorization-request' => 'tests/Fuzz/authorization-request.php',
             'attestation' => 'tests/Fuzz/attestation.php',
+        ],
+    ],
+    // Passe taint de Psalm (ronde 104) : les chemins relus, faux positifs nommés un à un.
+    'psalm' => [
+        'suppress' => [
+            // request_host : le lien prend public_origin (RouterLinkOrigin), et le paquet refuse de démarrer en prod
+            // sans public_origin ni framework.trusted_hosts.
+            'TaintedCustom' => ['src/Infrastructure/Mailer/MailerAccountMailer.php'],
         ],
     ],
 ];

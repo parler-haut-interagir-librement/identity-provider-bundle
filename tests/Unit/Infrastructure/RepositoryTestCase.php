@@ -231,6 +231,52 @@ abstract class RepositoryTestCase extends TestCase
         self::assertSame(0, $this->sessions()->purge($now));
     }
 
+    public function testEverySessionOfAnAccountIsListedThenForgotten(): void
+    {
+        $now = new DateTimeImmutable('2026-11-14 10:00:00');
+        $later = AccountSession::open(str_repeat('a', 43), self::ADA, 'Firefox on Linux', ['pwd'], false, $now->modify('+1 hour'));
+        $closed = AccountSession::open(str_repeat('b', 43), self::ADA, 'Safari on iOS', [], false, $now);
+        $closed->close($now);
+
+        $tie = AccountSession::open(str_repeat('c', 43), self::ADA, 'Chrome on Windows', [], false, $now);
+        $bob = AccountSession::open(str_repeat('d', 43), self::BOB, 'Edge on Windows', [], false, $now);
+        $this->sessions()->save($later, $tie, $closed, $bob);
+        $this->clear();
+
+        self::assertSame([str_repeat('b', 43), str_repeat('c', 43), str_repeat('a', 43)], array_map(static fn (AccountSession $session): string => $session->id(), $this->sessions()->forAccount(self::ADA)));
+        self::assertSame(3, $this->sessions()->forget(self::ADA));
+        $this->clear();
+        self::assertSame([], $this->sessions()->forAccount(self::ADA));
+        self::assertFalse($this->sessions()->hasAny(self::ADA));
+        self::assertSame([str_repeat('d', 43)], array_map(static fn (AccountSession $session): string => $session->id(), $this->sessions()->forAccount(self::BOB)));
+        self::assertSame(0, $this->sessions()->forget(self::ADA));
+    }
+
+    public function testTheCodesAndTokensOfAnAccountAreForgotten(): void
+    {
+        $now = new DateTimeImmutable('2026-11-14 10:00:00');
+        $this->grants()->saveCode(AuthorizationCode::issue('ada', 'app', self::ADA, 'https://a/cb', ['openid'], null, null, $now, [], null, 'FAMILY0000000000000000000A', $now->modify('+60 seconds')));
+        $this->grants()->saveCode(AuthorizationCode::issue('bob', 'app', self::BOB, 'https://a/cb', ['openid'], null, null, $now, [], null, 'FAMILY0000000000000000000B', $now->modify('+60 seconds')));
+        $access = IssuedToken::issue('jti-1', TokenKind::Access, 'FAMILY0000000000000000000A', 'app', self::ADA, ['openid'], null, $now, [], $now, $now->modify('+10 minutes'));
+        $revoked = IssuedToken::issue('jti-2', TokenKind::Access, 'FAMILY0000000000000000000A', 'app', self::ADA, ['openid'], null, $now, [], $now, $now->modify('+10 minutes'));
+        $revoked->revoke($now);
+
+        $foreign = IssuedToken::issue('jti-3', TokenKind::Access, 'FAMILY0000000000000000000B', 'app', self::BOB, [], null, $now, [], $now, $now->modify('+10 minutes'));
+        $this->grants()->saveToken($access, $revoked, $foreign);
+        $this->grants()->revokeFamily('FAMILY0000000000000000000A', $now, $now->modify('+1 hour'));
+        $this->clear();
+
+        self::assertSame(3, $this->grants()->forget(self::ADA));
+        $this->clear();
+        self::assertNull($this->grants()->code(AuthorizationCode::idOf('ada')));
+        self::assertNull($this->grants()->token('jti-1'));
+        self::assertNull($this->grants()->token('jti-2'));
+        self::assertTrue($this->grants()->isFamilyRevoked('FAMILY0000000000000000000A'), 'the mark, which names no account, stays');
+        self::assertNotNull($this->grants()->code(AuthorizationCode::idOf('bob')));
+        self::assertNotNull($this->grants()->token('jti-3'));
+        self::assertSame(0, $this->grants()->forget(self::ADA));
+    }
+
     public function testLinkedIdentities(): void
     {
         $now = new DateTimeImmutable('2026-11-14 10:00:00');
@@ -595,13 +641,13 @@ abstract class RepositoryTestCase extends TestCase
     public function testSigningKeys(): void
     {
         $now = new DateTimeImmutable('2026-11-14 10:00:00');
-        $this->keys()->save(SigningKey::create('second', SigningAlgorithm::EdDSA, 'plain.b', ['kid' => 'second'], $now->modify('+1 hour')), SigningKey::create('first', SigningAlgorithm::ES256, 'plain.a', ['kid' => 'first'], $now));
+        $this->keys()->save(SigningKey::create('second', SigningAlgorithm::Ed25519, 'plain.b', ['kid' => 'second'], $now->modify('+1 hour')), SigningKey::create('first', SigningAlgorithm::ES256, 'plain.a', ['kid' => 'first'], $now));
         $this->clear();
 
         self::assertSame(['first', 'second'], array_map(static fn (SigningKey $key): string => $key->kid(), $this->keys()->all()));
         $first = $this->keys()->get('first');
         self::assertNotNull($first);
-        self::assertSame([SigningAlgorithm::ES256, 'plain.a', ['kid' => 'first']], [$first->algorithm(), $first->privateMaterial(), $first->publicJwk()]);
+        self::assertSame([SigningAlgorithm::ES256, 'plain.a', ['kid' => 'first', 'alg' => 'ES256']], [$first->algorithm(), $first->privateMaterial(), $first->publicJwk()]);
         $first->activate($now);
         $this->keys()->save($first);
         $this->clear();
@@ -813,6 +859,27 @@ abstract class RepositoryTestCase extends TestCase
         self::assertSame(0, $this->linkTokens()->purge($now->modify('+1 hour')));
         self::assertSame(1, $this->linkTokens()->purge($now->modify('+1 hour +1 second')));
         self::assertNull($this->linkTokens()->get($id('d')));
+    }
+
+    /**
+     * SignedLinks compares the expiry read back with the timestamp of the link: an application in a time zone other
+     * than UTC still finds the instant it stored (audit T1).
+     */
+    public function testALinkTokenKeepsItsInstantOutsideUtc(): void
+    {
+        $default = date_default_timezone_get();
+        date_default_timezone_set('America/Toronto');
+
+        try {
+            $now = new DateTimeImmutable('@1794650400');
+            $this->linkTokens()->save(LinkToken::issue(str_repeat('e', 64), self::ADA, 'reset', 'fingerprint-e', $now->modify('+1 hour'), $now));
+            $this->clear();
+
+            $token = $this->linkTokens()->get(str_repeat('e', 64));
+            self::assertSame([1794654000, 1794650400], [$token?->expiresAt()->getTimestamp(), $token?->createdAt()->getTimestamp()]);
+        } finally {
+            date_default_timezone_set($default);
+        }
     }
 
     public function testAnAddressIsFoldedAsText(): void

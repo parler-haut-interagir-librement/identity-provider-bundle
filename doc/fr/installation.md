@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=59890f62ce42f4ed0b93f4279bd3ffe173bf0b989e531a955c14a912ae0ec6a9 -->
+<!-- phil-dev source-sha256=10d7cd2aee81ef7cc1e44a70c0a77830cb8b1b2453114a45e736b6859522ee17 -->
 # Installation
 
 ```sh
@@ -30,6 +30,27 @@ Phil\IdentityProviderBundle\PhilIdentityProviderBundle::class => ['all' => true]
 
 Le bundle associe à Doctrine les tables des modules activés et préconfigure le hacheur de mots de passe de ses
 utilisateurs : Argon2id (`sodium`). Générez la migration des tables avec `bin/console doctrine:migrations:diff`.
+
+## Mise à niveau depuis 0.4
+
+- `phil_identity_account` gagne la colonne nullable `pending_email` : lancez `bin/console doctrine:migrations:diff` et
+  migrez. Aucune ligne ne change.
+- Un changement d'adresse depuis la page du compte attend le lien envoyé à la nouvelle adresse, `/confirm-email`, une
+  route du module `accounts` ; `Accounts::changeEmail()` garde la nouvelle adresse à part et renvoie si un changement
+  attend, et `Accounts::confirmEmailChange()` le fait. Un lien de `/verify-email` envoyé avant la mise à niveau, pour une
+  adresse changée tout de suite, continue de fonctionner.
+- `AccountMailer` gagne `sendEmailChange()`, le lien envoyé à l'adresse en attente, et `sendEmailChanged()`, l'avis
+  envoyé à l'ancienne adresse ; avec des gabarits à vous, ajoutez `email/confirm_email` et `email/email_changed`.
+  `AccountSessionRepository` gagne `forAccount()` et `forget()`, et `GrantRepository` gagne `forget()` : une
+  implémentation à vous les ajoute.
+- Quand `phil/privacy-bundle` est installé, une demande d'effacement efface le compte (voir [Effacement et
+  export](accounts.md#effacement-et-export)).
+- Avec des clés de signature Ed25519 dans le magasin Doctrine, renommez leur algorithme avant de déployer, puisqu'une
+  ligne qui dit encore `EdDSA` ne se charge plus : `UPDATE phil_identity_signing_key SET algorithm = 'Ed25519' WHERE
+  algorithm = 'EdDSA'`. Le jeu de clés les publie alors avec `"alg": "Ed25519"`, le nom que portent leurs nouveaux
+  jetons ; une partie de confiance dont la bibliothèque fixe l'`alg` d'une clé n'y vérifie plus les jetons signés avant
+  avec `EdDSA`, qui expirent dans `oidc.id_token_lifetime` et `oidc.access_token_lifetime`. `oidc.algorithm: EdDSA`
+  fonctionne encore.
 
 ## Mise à niveau depuis 0.2
 

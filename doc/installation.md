@@ -26,6 +26,26 @@ Phil\IdentityProviderBundle\PhilIdentityProviderBundle::class => ['all' => true]
 The bundle maps the tables of the modules turned on for Doctrine and prepends the password hasher of its users:
 Argon2id (`sodium`). Generate the migration of the tables with `bin/console doctrine:migrations:diff`.
 
+## Upgrading from 0.4
+
+- `phil_identity_account` gains the nullable column `pending_email`: run `bin/console doctrine:migrations:diff` and
+  migrate. No row changes.
+- A change of address from the account page waits for the link sent to the new address, `/confirm-email`, a route of
+  the module `accounts`; `Accounts::changeEmail()` keeps the new address apart and returns whether a change waits, and
+  `Accounts::confirmEmailChange()` makes it. A link of `/verify-email` sent before the upgrade, for an address changed
+  at once, keeps working.
+- `AccountMailer` gains `sendEmailChange()`, the link sent to the address that waits, and `sendEmailChanged()`, the
+  notice sent to the former address; with templates of its own, add `email/confirm_email` and `email/email_changed`.
+  `AccountSessionRepository` gains `forAccount()` and `forget()`, and `GrantRepository` gains `forget()`: an
+  implementation of its own adds them.
+- With `phil/privacy-bundle` installed, an erasure request erases the account (see [Erasure and
+  export](accounts.md#erasure-and-export)).
+- With Ed25519 signing keys in the Doctrine store, rename their algorithm before deploying, since a row still saying
+  `EdDSA` no longer loads: `UPDATE phil_identity_signing_key SET algorithm = 'Ed25519' WHERE algorithm = 'EdDSA'`. The
+  key set then publishes them with `"alg": "Ed25519"`, the name their new tokens carry; a relying party whose library
+  pins the `alg` of a key no longer verifies with them the tokens signed before with `EdDSA`, which expire within
+  `oidc.id_token_lifetime` and `oidc.access_token_lifetime`. `oidc.algorithm: EdDSA` keeps working.
+
 ## Upgrading from 0.2
 
 - On MySQL and MariaDB, the keys of the tables take the binary collation: run `bin/console doctrine:migrations:diff`,

@@ -1,8 +1,88 @@
 # Changelog
 
+[Français](CHANGELOG.fr.md)
+
 All notable changes to `phil/identity-provider-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
+
+## 0.5.0-alpha - 2026-12-08
+
+A change of address waits for its link, and an account's data goes to
+phil/privacy-bundle. See [Upgrading from 0.4](doc/installation.md#upgrading-from-04).
+
+### Added
+
+- A test of each store reads a link token back in America/Toronto at the instant it was stored (audit T1, fixed by
+  the `datetime_utc_immutable` columns); the tests of the links start their mock clock at the system time in UTC.
+- `AccountErasure` gives out and erases what the bundle holds of an account. `export()` gives the account, its
+  addresses, sessions, passkeys, second factors, linked identities, consents and active tokens, never a secret;
+  `erase()` closes the sessions with the back-channel logout, revokes the families of the other tokens, deletes the
+  codes, tokens, consents, passkeys, second factors, linked identities, addresses, stored links and sessions, then
+  erases the account with `Account::erase()`: closed, its address replaced by `<identifier>@erased.invalid`, its name,
+  password, phone, roles and waiting address removed, its row and identifier kept. It journals
+  `identity.account.erased` once and finishes, run again, an erasure cut short.
+- With `phil/privacy-bundle` installed (suggested, required in development), `IdentityPrivacy` hands that export and
+  erasure to it as the module `identity_provider`, the data subject being the account's identifier; its report says
+  `pseudonymised` for `phil_identity_account` and `deleted` for the other tables of the stores turned on.
+- `AccountSessionRepository::forAccount()` and `forget()`, `GrantRepository::forget()`, `Account::isErased()` and
+  `Account::ERASED_DOMAIN`.
+
+### Changed
+
+- A change of the sign-in address waits until the link sent to the new address is followed. `Accounts::changeEmail()`
+  keeps the new address in `Account::pendingEmail()`, a new nullable column `pending_email`, journals
+  `identity.account.email_change_requested` and returns whether a change waits; asking for the current address drops
+  it. The account page sends the link of the new route `/confirm-email` (`AccountLinks::sendEmailChange()`,
+  `SignedLinks::CHANGE`, signed over the address and the one that waits) and shows the address that waits; following it
+  and confirming runs `Accounts::confirmEmailChange()`, which makes the change under a lock of the account's row,
+  verified, journals `identity.account.email_changed`, and refuses with `409` an address another account took meanwhile.
+  The former address then receives a notice (`AccountLinks::sendEmailChanged()`), and the page sends the new address to
+  the passkey provider when the account signed in there is the one that changed. Until then, the account signs in and
+  receives its reset links at the former address, and the passkey provider is sent that one.
+- `AccountMailer` gains `sendEmailChange()` and `sendEmailChanged()`, with the templates `email/confirm_email` and
+  `email/email_changed`; an implementation of its own adds them.
+- Requires `phil/safe-http` 0.3.0-alpha and `phil/url` 0.1.6-alpha, released beside this version; earlier versions are
+  no longer accepted.
+- `PasswordCheckSemaphore` takes its slots through a semaphore of `symfony/semaphore`, which joins `require`: its
+  `LockStore` holds each slot as a lock of the given `LockFactory`, from a starting slot drawn at random, in place of
+  the round over the locks the bundle coded itself. The constructor, the configuration, the wait and the refusal with
+  `password.busy` are unchanged. The locks are renamed `phil_identity_provider.password_check_0` and on, from
+  `phil_identity_provider.password_check.0`: while two versions of the bundle run side by side on a server during a
+  deployment, each caps its own processes.
+- `RelyingParty::verifyRegistration()` given no moment checks the certificates of an attestation at the time of
+  Symfony's `Clock::get()`, no longer at the system's: a test that freezes the clock freezes it too.
+- Ed25519 keys sign with the `alg` `Ed25519` of RFC 9864, no longer `EdDSA`, which it deprecates: the header of the
+  tokens, the key set and the discovery document say `Ed25519`; the signature bytes are unchanged.
+  `SigningAlgorithm::EdDSA` is renamed `SigningAlgorithm::Ed25519`, stored as `Ed25519`. `EdDSA` is still read, as
+  `Ed25519`: in `oidc.algorithm`, in the `alg` of a client's key, and in the header and key of a token to verify, so
+  that the tokens issued before and the client assertions signed with it keep verifying
+  (`SigningAlgorithm::fromJose()`). A stored signing key is published with the `alg` of its row. See [Upgrading from
+  0.4](doc/installation.md#upgrading-from-04).
+- `PrivateKey` builds its keys through an instance of `JWKFactory`, no longer its static methods, deprecated in
+  `web-token/jwt-library` 4.3.0.
+- Requires `phil/passwords` 0.3.0-alpha, released beside this version; earlier versions are no longer accepted.
+
+### Security
+
+- Requires `web-token/jwt-library` 4.3.1 or later, which fixes three advisories: ECDH-SS no longer reads an RSA private
+  key of a key set as an elliptic curve scalar, PS256, PS384, PS512, RSA-OAEP and RSA1_5 no longer cost seconds without
+  GMP, and the shared headers of a JSON JWE are no longer processed again for each recipient; earlier versions, 4.2
+  included, are no longer accepted.
+- The sign-in with a passkey, which anyone signed out may post, and its registration read the answer with
+  `RequestBody::read()` of phil/safe-http: a `Content-Length` that declares more than `Passkeys::MAX_RESPONSE` is
+  refused with `passkey.refused` before a byte is read, where the body was read to one byte past the limit first; an
+  answer without a length, or longer than its length says, is still read to one byte past it and no further. Requires
+  `phil/safe-http`.
+- The threat model names a new open risk: a refresh token is rotated before the new tokens are issued, so an
+  issuance that fails in between (a signing key out of reach, the database down) spends it and signs the person out,
+  without granting anything. The order is kept on purpose, and a test plays that failure.
+- A password sign-in with an unknown address hashes the password with the hasher of `AccountUser` before it is
+  refused, so that it takes as long as a wrong password (`PasswordSignInListener::onUnknownAccount()`, at priority 258
+  of `CheckPassportEvent`; the listener takes the password hasher factory). Symfony's own listener did nothing for the
+  bundle's provider: named by `id`, it leaves the user class at `PasswordAuthenticatedUserInterface`, which no hasher
+  is configured for. A registration with a known address hashes its password too, and throws the hash away, as a new
+  account's is hashed.
 
 ## 0.4.4-alpha - 2026-12-02
 

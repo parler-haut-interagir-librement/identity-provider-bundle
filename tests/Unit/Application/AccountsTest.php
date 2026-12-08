@@ -17,9 +17,11 @@ use Phil\IdentityProviderBundle\Domain\Account\AccountState;
 use Phil\IdentityProviderBundle\Domain\Security\LockoutPolicy;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryAccountSessionRepository;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\CountingAccounts;
+use Phil\IdentityProviderBundle\Tests\Unit\Fixture\CountingHasher;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Services;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 #[CoversClass(Accounts::class)]
@@ -61,6 +63,22 @@ final class AccountsTest extends TestCase
         self::assertNull($services->accounts()->register('ADA@example.com', Services::STRONG));
         self::assertSame([IdentityEventType::AccountRegistered->value, IdentityEventType::RegistrationForKnownEmail->value], $services->audit->actions());
         self::assertSame($account->id(), $services->audit->records[1][1]);
+    }
+
+    public function testAKnownAddressHashesThePasswordAsANewAccountWould(): void
+    {
+        $services = new Services();
+        $services->account();
+
+        $hasher = new CountingHasher();
+        $accounts = new Accounts($services->accounts, new UserPasswordHasher($hasher->factory(AccountUser::class)), $services->rules, $services->journal, $services->clock);
+
+        self::assertNull($accounts->register('ada@example.com', Services::STRONG));
+        self::assertSame([Services::STRONG], $hasher->hashed);
+        self::assertSame(Services::STRONG, $services->accounts->findByEmail('ada@example.com')?->passwordHash());
+
+        self::assertNull($accounts->register('ada@example.com', null));
+        self::assertSame([Services::STRONG], $hasher->hashed);
     }
 
     public function testTheExactAddressIsLookedUpBeforeTheCanonicalOne(): void
@@ -156,13 +174,46 @@ final class AccountsTest extends TestCase
         self::assertTrue($services->accounts->get($account->id())?->isEmailVerified());
         self::assertCount(1, array_keys($services->audit->actions(), IdentityEventType::EmailVerified->value, true));
 
-        $accounts->changeEmail($account, 'ADA@example.com');
+        self::assertFalse($accounts->changeEmail($account, 'ADA@example.com'));
         self::assertTrue($account->isEmailVerified());
-        $accounts->changeEmail($account, 'ada2@example.com');
-        self::assertFalse($account->isEmailVerified());
+        self::assertNull($accounts->confirmEmailChange($account));
+        self::assertTrue($accounts->changeEmail($account, 'ada2@example.com'));
+        // The address waits: the account signs in, verified, at the former one until the link is followed.
+        self::assertTrue($account->isEmailVerified());
+        self::assertSame(['ada@example.com', 'ada2@example.com'], [$account->email(), $account->pendingEmail()]);
+        self::assertSame('ada2@example.com', $services->accounts->get($account->id())->pendingEmail());
+        self::assertNull($accounts->findByEmail('ada2@example.com'));
+        self::assertSame([IdentityEventType::EmailChangeRequested->value, $account->id(), []], $services->audit->last());
+        self::assertNotContains(IdentityEventType::EmailChanged->value, $services->audit->actions());
+
+        // Asking for the current address again drops the change; asking again for the new one brings it back.
+        self::assertFalse($accounts->changeEmail($account, 'ada@example.com'));
+        self::assertNull($account->pendingEmail());
+        self::assertNull($services->accounts->get($account->id())->pendingEmail());
+        self::assertTrue($accounts->changeEmail($account, 'ada2@example.com'));
+
+        $services->clock->modify('+1 minute');
+        self::assertSame('ada@example.com', $accounts->confirmEmailChange($account));
+        self::assertSame(['ada2@example.com', 'ada2@example.com', null], [$account->email(), $account->emailCanonical(), $account->pendingEmail()]);
+        self::assertEquals($services->clock->now(), $account->emailVerifiedAt());
         self::assertEquals($account, $accounts->findByEmail('ada2@example.com'));
         self::assertEquals($account, $accounts->get($account->id()));
-        self::assertContains(IdentityEventType::EmailChanged->value, $services->audit->actions());
+        self::assertSame([IdentityEventType::EmailChanged->value, $account->id(), []], $services->audit->last());
+        self::assertNull($accounts->confirmEmailChange($account));
+
+        // An address another account took meanwhile is refused, and the change still waits.
+        self::assertTrue($accounts->changeEmail($account, 'carol@example.com'));
+        $services->account('carol@example.com');
+
+        try {
+            $accounts->confirmEmailChange($account);
+            self::fail('Confirmed.');
+        } catch (Refused $refused) {
+            self::assertSame(['email.taken'], $refused->reasons);
+        }
+
+        self::assertSame(['ada2@example.com', 'carol@example.com'], [$services->accounts->get($account->id())?->email(), $account->pendingEmail()]);
+        self::assertFalse($accounts->changeEmail($account, 'ada2@example.com'));
 
         foreach (['bob@example.com' => 'email.taken', 'nope' => 'email.invalid'] as $email => $reason) {
             try {
