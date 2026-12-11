@@ -168,13 +168,19 @@ final class AccountFlowTest extends FunctionalTestCase
             $this->signIn(password: 'wrong');
         }
 
+        $this->client->followRedirect();
+        $wrongPassword = $this->client->getCrawler()->filter('.error')->text();
+        self::assertSame('Invalid credentials.', $wrongPassword);
+
+        // The right password of a locked account is refused as a wrong one would be, and counts for nothing.
         $this->signIn();
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.error', 'account.locked');
+        self::assertSelectorTextSame('.error', $wrongPassword);
 
         $accounts = $this->accounts();
         $account = $accounts->findByEmail('ada@example.com');
         self::assertNotNull($account);
+        self::assertSame(5, $account->failedSignIns(), 'a refusal of the lock does not lengthen it');
         $account->recordSignIn();
         $accounts->save($account);
 
@@ -186,12 +192,17 @@ final class AccountFlowTest extends FunctionalTestCase
         self::assertStringContainsString('ada@example.com', $crawler->filter('main')->text());
         self::assertCount(1, $crawler->filter('a[href="/account/passkeys"]'));
         self::assertCount(1, $crawler->filter('a[href="/account/sessions"]'));
+        // No trail to read back, no recent activity: neither its link nor its address.
+        self::assertCount(0, $crawler->filter('a[href="/account/activity"]'));
 
         $this->client->submit($crawler->selectButton('Save')->form(['name' => 'Ada Lovelace']));
         self::assertResponseRedirects('/account?saved=1', 303);
         $this->client->followRedirect();
         self::assertSelectorTextContains('[role="status"]', 'saved');
         self::assertSame('Ada Lovelace', $accounts->findByEmail('ada@example.com')?->displayName());
+
+        $this->client->request('GET', '/account/activity');
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testADisabledOrUnverifiedAccountDoesNotSignIn(): void

@@ -11,7 +11,10 @@ use Phil\IdentityProviderBundle\Infrastructure\DependencyInjection\IdentityProvi
 use Phil\IdentityProviderBundle\Infrastructure\Security\ExternalAuthenticator;
 use Phil\IdentityProviderBundle\Infrastructure\Security\OneTimeCodeAuthenticator;
 use Phil\IdentityProviderBundle\Infrastructure\Security\PasskeyAuthenticator;
+use Phil\IdentityProviderBundle\Tests\Unit\Fixture\MemoryActivity;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\RecordingSms;
+use Phil\RateLimitBundle\Application\AbuseReporter;
+use Phil\RateLimitBundle\Application\Event\AbuseDetected;
 use Psr\Log\NullLogger;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -19,6 +22,7 @@ use SplFileInfo;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Kernel;
@@ -137,7 +141,11 @@ final class TestKernel extends Kernel
         $container->services()->set('logger', NullLogger::class);
         $container->services()->set('clock', MockClock::class)->public();
         $container->services()->set('test.sms', RecordingSms::class)->public();
+        $container->services()->set('test.activity', MemoryActivity::class)->args([new Reference('clock')])->public();
         $container->services()->set(FakeProvider::class)->tag('phil_identity_provider.external_provider');
+        // The reporter phil/rate-limit-bundle defines, without the rest of that bundle.
+        $container->services()->set(AbuseReporter::class)->args([null, new Reference('event_dispatcher')]);
+        $container->services()->set('test.abuse', RecordedAbuse::class)->tag('kernel.event_listener', ['event' => AbuseDetected::class])->public();
 
         $container->extension('doctrine', [
             'dbal' => ['url' => 'sqlite:///%kernel.cache_dir%/identity.sqlite'],

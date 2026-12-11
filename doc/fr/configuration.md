@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=aa3b57b68af4ec85613e190dca28ba074f3700be26d28d71ab057282d5831f7b -->
+<!-- phil-dev source-sha256=e000f739390c34020bbfc5760abef8073b9b34056c07b9ac9ab117d1f1df0a1c -->
 # Configuration
 
 La configuration du bundle se trouve sous `phil_identity_provider`. Chaque option a une valeur par défaut, sauf les
@@ -63,6 +63,8 @@ phil_identity_provider:
 | `open_routes` | `[]` | Les routes joignables avant la deuxième étape d'une connexion, par leur nom exact, comme la route de déconnexion ; en développement, `_wdt` et `_profiler` si la barre d'outils doit s'afficher. À côté d'elles, seuls le défi, le code qu'il envoie et la connexion par clé d'accès sont ouverts. |
 | `mailer.from` | `null` | L'expéditeur des courriels ; sans lui, rien n'est envoyé et les événements le sont quand même. |
 | `audit` | `auto` | `auto` écrit dans `phil/audit-bundle` quand il est installé, `none` nulle part, ou l'identifiant d'un `AuditRecorder`. |
+| `activity.log` | `auto` | Où lit la page d'[activité récente](activity.md) : `auto` lit `phil/audit-bundle` quand les événements y sont écrits, `none` désactive la page, ou l'identifiant d'un `ActivityLog`. |
+| `activity.days`, `activity.limit` | `90`, `50` | Jusqu'où la page remonte, de 1 à 3660 jours, et le plus d'événements qu'elle montre, de 1 à 500. |
 | `secrets.kms_key` | `null` | La clé du composant KeyManagement qui chiffre les secrets TOTP et les clés privées de signature. Avec les modules `totp` ou `oidc`, nulle, elle est refusée sauf si `secrets.allow_plaintext_secrets` vaut true ; une clé sans `symfony/key-management` est refusée. |
 | `secrets.allow_plaintext_secrets` | `false` | Si les secrets TOTP et les clés privées de signature peuvent être gardés en clair quand aucune clé n'est réglée, comme dans les tests ; les contrôles d'accès de la base sont alors leur seule protection. |
 | `secrets.encrypter`, `secrets.decrypter` | `key_management.encrypter`, `key_management.decrypter` | Les services du composant KeyManagement. |
@@ -81,6 +83,7 @@ phil_identity_provider:
 | `sessions` | activé | — | `phil_identity_session` |
 | `step_up` | activé | le `re_authentication_entry_point` du pare-feu | — |
 | `external` | désactivé | un paquet qui implémente `ExternalProvider` | `phil_identity_linked` |
+| `activity` | activé quand il y a un journal à lire | `activity.log` : `phil/audit-bundle` alimenté, ou un `ActivityLog` | — |
 | `oidc` | désactivé | `oidc.issuer` | `phil_identity_client`, `phil_identity_consent`, `phil_identity_code`, `phil_identity_token`, `phil_identity_signing_key` |
 
 ## Options de chaque module
@@ -153,6 +156,7 @@ phil_identity_provider:
 | `oidc.client_authentication.clock_skew` | `60` | Secondes dont une heure d'une assertion de client peut être décalée, de 0 à 300. |
 | `oidc.client_authentication.assertion_max_lifetime` | `300` | Le plus loin devant, en secondes, que peut être l'expiration d'une assertion de client, de 1 à 3600 ; son `jti` est gardé aussi longtemps. |
 | `oidc.client_authentication.legacy_assertion_audiences` | `false` | Si une assertion de client peut aussi nommer le point de terminaison des jetons à l'origine de l'émetteur, et ses audiences dans un tableau ; désactivé, son `aud` est l'émetteur, sous forme de chaîne (draft-ietf-oauth-rfc7523bis). |
+| `oidc.actor_chain_limit` | `1` | Le plus grand nombre d'acteurs qu'un jeton nomme dans sa revendication `act` (RFC 8693), chacun imbriqué dans celui par lequel il agit, de 1 à 5 ; une chaîne plus longue est refusée. Voir [Qui agit pour qui](oidc-provider.md#qui-agit-pour-qui). |
 | `oidc.require_nonce_without_pkce` | `true` | Si une demande d'autorisation sans défi PKCE, d'un client enregistré avec `--pkce-optional`, doit porter un `nonce` (RFC 9700, section 2.1.1) ; `false` seulement pour une suite de tests qui joue un tel client sans `nonce`. |
 | `oidc.refresh_token_bound_to_session` | `true` | Si un jeton d'actualisation émis dans une session est refusé une fois la session fermée, au-delà de `sessions.idle_timeout` ou de `sessions.max_age` — l'actualisation la ferme alors —, ou plus vieille que `oidc.session_max_age`, sa famille révoquée ; une actualisation compte comme l'activité de la session. |
 | `oidc.session_max_age` | `null` | Secondes après l'ouverture d'une session au-delà desquelles ses jetons d'actualisation ne sont plus émis ni acceptés ; null pour aucune borne que la fin de la session. |

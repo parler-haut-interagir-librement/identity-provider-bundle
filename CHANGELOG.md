@@ -6,6 +6,83 @@ All notable changes to `phil/identity-provider-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.6.0-alpha - 2026-12-11
+
+### Security
+
+- Requires Symfony UX 3.9 (`symfony/ux-twig-component`), for its hardening of the requests the components answer;
+  earlier versions are no longer accepted.
+- A passkey response is read and checked by `phil/webauthn`, the verification this bundle now shares with
+  `phil/webauthn-step-up`: client data whose `crossOrigin` is anything but `false` counts as a cross-origin frame, where
+  only `true` did, and authenticator data longer than 4096 bytes is refused before it is read.
+- Signing out closes the session's row, as `sessions.md` says: `SessionListener::onLogout()` ran after Symfony's
+  `SessionLogoutListener` had emptied the PHP session that holds the row's identifier, so the session stayed open in
+  the list of devices and sessions until its idle timeout or its maximum age. It now listens at priority 8.
+- Registration and the forgotten password answer a known and an unknown address in the same time: the emails of the
+  bundle are rendered and sent at `kernel.terminate`, once the response is out, by `AfterResponseAccountMailer`,
+  which decorates `AccountMailer`; a reset is looked up, signed and sent then, and the events
+  `identity.account.registered` and `identity.account.registration_for_known_email` are recorded then, with what an
+  application sends from them. `TerminateAfterResponse` runs the work kept at `kernel.terminate`, at
+  `console.terminate` and at the reset of the services, in the locale of the request, in the same process — nothing
+  waits in a queue —; an error of a transport is thrown once the other messages left.
+- A locked account has its stored hash checked, the answer thrown away, before its password is refused, and the refusal
+  is the one of a wrong password: a `LockedAccountException`, a `BadCredentialsException` whose message key is `Invalid
+  credentials.`, which does not count towards the lock. The translation keys `account.locked` and
+  `error.account.locked` are removed.
+
+### Added
+
+- The `act` claim (RFC 8693, section 4.1): an account may act for another when the application aliases the new port
+  `Application\Contract\Delegations` to a service, such as the one of `phil/delegated-accounts`. The code is then about
+  the account acted for, and its access token, ID token and introspection name the actors in `act`, nested, each by its
+  `sub` for the client. The chain is checked when the code is issued (`access_denied`), exchanged and refreshed
+  (`invalid_grant`, a refresh revoking its family), introspected (`active: false`) and read by userinfo
+  (`invalid_token`): an actor disabled or removed, an account named twice, a delegation the application no longer
+  allows, or more actors than `oidc.actor_chain_limit` (1 by default, at most 5), and it is refused.
+  `AuthorizationCode::actors()`, `IssuedToken::actors()`, `Application\Oidc\Actors`,
+  `ProviderSettings::$actorChainLimit`, and the optional last arguments `delegations` of `Authorization` and `Tokens`.
+  `identity.oidc.tokens_issued` records the nearest actor in `actor`. See [Upgrading from
+  0.5](doc/installation.md#upgrading-from-05).
+- `Application\Contract\AfterResponse`, and the optional arguments `afterResponse` of `Accounts` and `AccountLinks`.
+- The recent activity page, `/account/activity` (route `phil_identity_provider_activity`): the sign-ins and failed
+  attempts, devices and methods, and sensitive changes of the account over the last `activity.days` days, at most
+  `activity.limit`, the latest first, each with its group, its date and the device of its session, linked from the
+  account page, behind a recent proof (`step_up.attribute`). It reads what the bundle already writes to
+  `phil/audit-bundle`, through `AuditBundleActivityLog`, or an `Application\Contract\ActivityLog` of the application
+  named in `activity.log`; the module `activity` is on only when there is a log to read. `RecentActivity`,
+  `ActivityEntry` (with `session()` and `device()`), `ActivityKind` and `IdentityEventType::activityKind()`, which says
+  where each event goes.
+- `identity.session.opened` records the coarse name of the session's device (`device`, such as "Firefox on Linux"),
+  so that the recent activity page still names it once the session is closed.
+- `Infrastructure\Audit\JsonPayloadReader`, the `PayloadReader` that `AuditBundleActivityLog` falls back on when the
+  application gives none: a payload written as a JSON object of at most 4096 bytes, read as its scalar fields, its
+  nested values left out.
+- With phil/rate-limit-bundle, `Infrastructure\Abuse\AbuseReports` reports to its common channel of abuse a failed
+  sign-in to a known account, an account locked, a refresh token reused, a sign-in refused by `login_throttling` and
+  a registration refused by its limits, without the account; the channel names the client by its anonymized network.
+  `AccountController` takes it as its last argument.
+
+### Changed
+
+- `Domain\WebAuthn\RelyingParty` verifies both ceremonies with `Phil\Webauthn\Verifier`, and `verifyAssertion()`
+  returns a `Phil\Webauthn\VerifiedAssertion`. `Application\Passkeys::signIn()` returns the account and that
+  assertion, instead of whether the user was verified.
+- A sign-in with a passkey synced between devices records the RFC 8176 proof `swk` instead of `hwk`, the rule
+  `phil/webauthn-step-up` follows: both count among the strong proofs, and an ID token's `amr` says which one it was.
+  A client or an application that requires `hwk` in `amr` to recognise a passkey must accept `swk` too, or the
+  passkeys synced by a platform (iCloud Keychain, Google Password Manager) no longer pass.
+- The bundle requires `phil/webauthn`.
+- Requires `phil/passwords` 0.4.0-alpha, released beside this version, whose dictionary of common passwords is the
+  measured list of SecLists; earlier versions are no longer accepted.
+- Reporting to the common channel of abuse needs `phil/rate-limit-bundle` 0.3, the first version with `AbuseReporter`.
+- Accepts `phil/safe-http` 0.4, the minor version its main branch opens, as well as 0.3.
+
+### Removed
+
+- `Domain\WebAuthn\Cbor`, `AuthenticatorData`, `ClientData`, `CoseKey`, `PublicKey` and `VerifiedAssertion`, now
+  `phil/webauthn`'s, and `Domain\Encoding\Der::rsaPublicKey()` and `p256PublicKey()`. The fuzz targets `cbor`,
+  `authenticator-data` and `client-data` moved to `phil/webauthn`.
+
 ## 0.5.0-alpha - 2026-12-08
 
 A change of address waits for its link, and an account's data goes to

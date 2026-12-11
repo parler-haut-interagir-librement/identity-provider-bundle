@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a297288bdc7f7435979a0bdec812c867a8ad3122bc788a7d2a943620debe624c -->
+<!-- phil-dev source-sha256=d2682e806fd519d131bc9b59d77c1c049338a073b2e7c05f9d7231e082a83adf -->
 # Référence
 
 ## Types publics
@@ -18,22 +18,25 @@
 | `Application\SecondFactors` | L'application d'authentification et les codes de récupération. |
 | `Application\PhoneVerification` | La vérification d'un numéro de téléphone. |
 | `Application\Sessions` | Les sessions ouvertes d'un compte. |
+| `Application\Activity\RecentActivity`, `ActivityEntry`, `ActivityKind` | L'activité récente d'un compte, ses événements et leurs groupes. |
+| `Infrastructure\Audit\AuditBundleActivityLog` | Les événements relus dans `phil/audit-bundle`. |
 | `Application\ExternalIdentities`, `Application\ExternalIdentity`, `Application\ExternalSignIn` | Les identités fédérées et les comptes qu'elles connectent. |
 | `Application\Oidc\FileSigningKeys` | Les clés de signature lues dans des fichiers. |
 | `Application\Oidc\Authorization`, `Tokens`, `SigningKeys`, `ClientRegistry`, `ClientAssertions`, `Claims`, `UserClaims`, `LogoutTokens`, `Subjects`, `ProviderSettings` | Le fournisseur OpenID Connect. |
 | `Application\AccountUser` | Le compte tel que Symfony Security le voit. |
 | `Application\Modules` | Les modules activés. |
 | `Application\Journal`, `Application\Event\IdentityEvent`, `Application\Event\IdentityEventType` | Les événements, écrits dans la piste d'audit et répartis. |
-| `Application\Contract\SecretCipher`, `ChallengeStore`, `SmsSender`, `AccountMailer`, `AuditRecorder`, `Transactions`, `LinkOrigin`, `ClaimsProvider`, `LogoutNotifier`, `AccountIdGenerator`, `AddressCanonicalizer`, `SigningKeySource`, `Signer` | Les ports. |
+| `Application\Contract\SecretCipher`, `ChallengeStore`, `SmsSender`, `AccountMailer`, `AuditRecorder`, `ActivityLog`, `Transactions`, `LinkOrigin`, `ClaimsProvider`, `Delegations`, `LogoutNotifier`, `AccountIdGenerator`, `AddressCanonicalizer`, `SigningKeySource`, `Signer` | Les ports. |
 | `Infrastructure\Routing\RouterLinkOrigin` | Les liens des courriels générés sur `public_origin`, et le démarrage refusé en `prod` sans lui ni `framework.trusted_hosts`. |
 | `Infrastructure\Security\RegistrationRateLimiter` | Les limites de l'inscription et le délai entre deux courriels de vérification. |
+| `Infrastructure\Abuse\AbuseReports` | Ce que le bundle signale au canal d'abus de phil/rate-limit-bundle, inscrit quand ce bundle est installé. |
 | `Infrastructure\DependencyInjection\LoginLinkPostOnlyPass` | `check_post_only` activé sur l'authentificateur `login_link` de la route de vérification du bundle. |
 | `Infrastructure\Doctrine\BinaryKeysListener` | La collation binaire des clés sur MySQL et MariaDB. |
 | `Infrastructure\Messenger\SendLogoutToken`, `SendLogoutTokenHandler`, `MessengerLogoutNotifier` | La déconnexion par canal arrière, par Messenger. |
 | `Application\Exception\Refused`, `OAuthError`, `DeliveryFailed` | Ce que les services refusent, avec des clés de traduction ou des erreurs OAuth. |
 | `Domain\Model\*` | Les lignes de chaque module. |
 | `Domain\Contract\*Repository` | Les magasins de chaque module. |
-| `Domain\WebAuthn\RelyingParty`, `Cbor`, `AuthenticatorData`, `ClientData`, `CoseKey`, `PublicKey` | WebAuthn. |
+| `Domain\WebAuthn\RelyingParty` | WebAuthn : les options des deux cérémonies, et leurs réponses vérifiées par le `Verifier` de phil/webauthn. |
 | `Domain\WebAuthn\AttestationStatement`, `AttestationPolicy`, `AttestationType` | L'attestation des nouvelles clés d'accès et ce que le site en accepte. |
 | `Domain\Account\AccountState`, `AddressPurpose` | Les états d'un compte et les usages de ses adresses. |
 | `Application\Jose\Jws`, `Application\Jose\PrivateKey`, `Application\Jose\LoadedKeys`, `Domain\Jose\SigningAlgorithm` | Les signatures JSON Web, les clés du fournisseur chargées une seule fois, et leur vérification, par `web-token/jwt-library`. |
@@ -69,6 +72,7 @@
 | `sms` | `_phone` `/account/phone`, `_phone_start`, `_phone_confirm`, `_phone_remove` |
 | `sessions` | `_sessions` `/account/sessions`, `_sessions_close`, `_sessions_close_others`, `_consent_withdraw` avec `oidc` |
 | `step_up` | `_reauthenticate` `/reauthenticate` |
+| `activity` | `_activity` `/account/activity` |
 | `external` | `_external` `/account/identities`, `_external_unlink`, `_external_start` `/login/with/{provider}`, `_external_callback` `/login/with/{provider}/callback` |
 | `oidc` | `_oidc_discovery`, `_oidc_jwks`, `_oidc_authorize`, `_oidc_consent`, `_oidc_token`, `_oidc_revoke`, `_oidc_introspect`, `_oidc_userinfo`, `_oidc_end_session` |
 

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=26ff0ea8d95ed4c427cd2ddba342373761fdd05269e722b41903fd1f9914d4ab -->
+<!-- phil-dev source-sha256=0bf7b323ec9e6ab18aa434be9e8d296e2aff2054eb36325f78953451fb7472ab -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -7,10 +7,92 @@ Tous les changements notables de `phil/identity-provider-bundle` seront consign�
 
 Les mises à jour devraient suivre les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
 
-## Non publié
+## 0.6.0-alpha - 2026-12-11
 
-La prochaine version est la 0.5.0-alpha : un changement d'adresse attend son lien, et les données d'un compte passent
-à phil/privacy-bundle. Voir [Mise à niveau depuis 0.4](doc/fr/installation.md#mise-à-niveau-depuis-04).
+### Sécurité
+
+- Exige Symfony UX 3.9 (`symfony/ux-twig-component`), pour son durcissement des requêtes auxquelles les composants
+  répondent ; les versions antérieures ne sont plus acceptées.
+- Une réponse de clé d'accès est lue et vérifiée par `phil/webauthn`, la vérification que ce bundle partage maintenant
+  avec `phil/webauthn-step-up` : des données client dont le `crossOrigin` est autre chose que `false` comptent comme un
+  cadre d'une autre origine, là où seul `true` comptait, et des données d'authentificateur de plus de 4096 octets sont
+  refusées avant d'être lues.
+- Se déconnecter ferme la ligne de la session, comme le dit `sessions.md` : `SessionListener::onLogout()` passait après
+  le `SessionLogoutListener` de Symfony, qui avait déjà vidé la session PHP où se trouve l'identifiant de la ligne, si
+  bien que la session restait ouverte dans la liste des appareils et sessions jusqu'à son délai d'inactivité ou son âge
+  maximal. Il écoute maintenant à la priorité 8.
+- L'inscription et le mot de passe oublié répondent dans le même temps à une adresse connue et à une adresse inconnue :
+  les courriels du bundle sont rendus et envoyés au `kernel.terminate`, une fois la réponse partie, par
+  `AfterResponseAccountMailer`, qui décore `AccountMailer` ; une réinitialisation est alors cherchée, signée et envoyée,
+  et les événements `identity.account.registered` et `identity.account.registration_for_known_email` sont alors
+  enregistrés, avec ce qu'une application envoie à partir d'eux. `TerminateAfterResponse` exécute le travail gardé au
+  `kernel.terminate`, au `console.terminate` et à la remise à zéro des services, dans la langue de la requête, dans le
+  même processus — rien n'attend dans une file — ; une erreur d'un transport est levée une fois les autres messages
+  partis.
+- Un compte verrouillé fait vérifier son empreinte gardée, la réponse jetée, avant que son mot de passe soit refusé, et
+  le refus est celui d'un mauvais mot de passe : une `LockedAccountException`, une `BadCredentialsException` dont la clé
+  de message est `Invalid credentials.`, qui ne compte pas vers le verrou. Les clés de traduction `account.locked` et
+  `error.account.locked` sont retirées.
+
+### Ajouté
+
+- La revendication `act` (RFC 8693, section 4.1) : un compte peut agir pour un autre quand l'application donne au
+  nouveau port `Application\Contract\Delegations` un alias vers un service, comme celui de `phil/delegated-accounts`. Le
+  code porte alors sur le compte représenté, et son jeton d'accès, son jeton d'identité et l'introspection nomment les
+  acteurs dans `act`, imbriqués, chacun par son `sub` pour le client. La chaîne est vérifiée quand le code est émis
+  (`access_denied`), échangé et actualisé (`invalid_grant`, une actualisation révoquant sa famille), lu par
+  l'introspection (`active: false`) et par userinfo (`invalid_token`) : un acteur désactivé ou supprimé, un compte nommé
+  deux fois, une délégation que l'application ne permet plus, ou plus d'acteurs que `oidc.actor_chain_limit` (1 par
+  défaut, 5 au plus), et elle est refusée. `AuthorizationCode::actors()`, `IssuedToken::actors()`,
+  `Application\Oidc\Actors`, `ProviderSettings::$actorChainLimit`, et les derniers arguments facultatifs `delegations`
+  d'`Authorization` et de `Tokens`. `identity.oidc.tokens_issued` enregistre l'acteur le plus proche dans `actor`. Voir
+  [Mise à niveau depuis 0.5](doc/fr/installation.md#mise-à-niveau-depuis-05).
+- `Application\Contract\AfterResponse`, et les arguments facultatifs `afterResponse` d'`Accounts` et d'`AccountLinks`.
+- La page d'activité récente, `/account/activity` (route `phil_identity_provider_activity`) : les connexions et
+  tentatives échouées, les appareils et méthodes, et les changements sensibles du compte sur les `activity.days`
+  derniers jours, au plus `activity.limit`, le plus récent d'abord, chacun avec son groupe, sa date et l'appareil de sa
+  session, liée depuis la page du compte, derrière une preuve récente (`step_up.attribute`). Elle lit ce que le paquet
+  écrit déjà dans `phil/audit-bundle`, par `AuditBundleActivityLog`, ou un `Application\Contract\ActivityLog` de
+  l'application nommé dans `activity.log` ; le module `activity` n'est actif que s'il y a un journal à lire.
+  `RecentActivity`, `ActivityEntry` (avec `session()` et `device()`), `ActivityKind` et
+  `IdentityEventType::activityKind()`, qui dit où va chaque événement.
+- `identity.session.opened` enregistre le nom grossier de l'appareil de la session (`device`, comme « Firefox on
+  Linux »), pour que la page d'activité récente le nomme encore une fois la session fermée.
+- `Infrastructure\Audit\JsonPayloadReader`, le `PayloadReader` sur lequel `AuditBundleActivityLog` se rabat quand
+  l'application n'en donne pas : une charge écrite en objet JSON d'au plus 4096 octets, lue comme ses champs
+  scalaires, ses valeurs imbriquées laissées de côté.
+- Avec phil/rate-limit-bundle, `Infrastructure\Abuse\AbuseReports` signale à son canal d'abus commun une connexion
+  ratée à un compte connu, un compte verrouillé, un jeton de rafraîchissement réutilisé, une connexion refusée par
+  `login_throttling` et une inscription refusée par ses limites, sans le compte ; le canal nomme le client par son
+  réseau anonymisé. `AccountController` le prend en dernier argument.
+
+### Modifié
+
+- `Domain\WebAuthn\RelyingParty` vérifie les deux cérémonies avec `Phil\Webauthn\Verifier`, et `verifyAssertion()`
+  rend une `Phil\Webauthn\VerifiedAssertion`. `Application\Passkeys::signIn()` rend le compte et cette assertion, au
+  lieu de dire si l'utilisateur a été vérifié.
+- Une connexion par une clé d'accès synchronisée entre appareils inscrit la preuve RFC 8176 `swk` au lieu de `hwk`, la
+  règle que suit `phil/webauthn-step-up` : les deux comptent parmi les preuves fortes, et l'`amr` d'un jeton
+  d'identité dit laquelle c'était. Un client ou une application qui exige `hwk` dans l'`amr` pour reconnaître une clé
+  d'accès doit accepter `swk` aussi, sinon les clés synchronisées par une plateforme (trousseau iCloud, gestionnaire de
+  mots de passe de Google) ne passent plus.
+- Le bundle exige `phil/webauthn`.
+- Exige `phil/passwords` 0.4.0-alpha, publiée en même temps que cette version, dont le dictionnaire des mots de passe
+  courants est la liste mesurée de SecLists ; les versions antérieures ne sont plus acceptées.
+- Le signalement au canal commun d'abus demande `phil/rate-limit-bundle` 0.3, la première version qui a
+  `AbuseReporter`.
+- Accepte `phil/safe-http` 0.4, la version mineure qu'ouvre sa branche principale, en plus de la 0.3.
+
+### Retiré
+
+- `Domain\WebAuthn\Cbor`, `AuthenticatorData`, `ClientData`, `CoseKey`, `PublicKey` et `VerifiedAssertion`, désormais
+  ceux de `phil/webauthn`, et `Domain\Encoding\Der::rsaPublicKey()` et `p256PublicKey()`. Les cibles de fuzzing
+  `cbor`, `authenticator-data` et `client-data` sont passées à `phil/webauthn`.
+
+## 0.5.0-alpha - 2026-12-08
+
+Un changement d'adresse attend son lien, et les données d'un compte passent à phil/privacy-bundle. Voir [Mise à niveau
+depuis 0.4](doc/fr/installation.md#mise-à-niveau-depuis-04).
 
 ### Ajouté
 

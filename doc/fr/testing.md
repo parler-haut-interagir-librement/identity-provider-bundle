@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=bfb539c074183107d6bb4695c3f10d3e35a3ba45d6abb78c543c039e8e84bb33 -->
+<!-- phil-dev source-sha256=78834db0594c28646c2e6e6d0cbf66095b3cbf60825e2b8da9bb77631b0ccf88 -->
 # Tests
 
 ## Les tests du paquet
@@ -8,11 +8,11 @@ composer install
 vendor/bin/phpunit --no-configuration tests
 ```
 
-La suite unitaire, sous `tests/Unit`, s'exécute sans noyau, sans base de données ni réseau : le domaine — les
-encodages, TOTP contre les vecteurs de la RFC 6238, PKCE contre ceux de la RFC 7636, les clés et les signatures JSON
-Web, le lecteur CBOR et les vérifications WebAuthn contre un authentificateur logiciel —, les services d'application sur
-des magasins en mémoire, les magasins sur SQLite, les adaptateurs et la configuration. Dans le monodépôt, Infection
-maintient le paquet à 100 % de mutants couverts.
+La suite unitaire, sous `tests/Unit`, s'exécute sans noyau, sans base de données ni réseau : le domaine — les encodages,
+TOTP contre les vecteurs de la RFC 6238, PKCE contre ceux de la RFC 7636, les clés et les signatures JSON Web, le
+lecteur CBOR et les vérifications WebAuthn contre l'authentificateur logiciel de phil/webauthn-fixtures —, les services
+d'application sur des magasins en mémoire, les magasins sur SQLite, les adaptateurs et la configuration. Dans le
+monodépôt, Infection maintient le paquet à 100 % de mutants couverts.
 
 Les tests fonctionnels, sous `tests/Functional`, démarrent une petite application avec tous les modules activés et
 jouent les parcours dans un navigateur : inscription et vérification, verrou, mot de passe oublié, deuxième étape,
@@ -45,9 +45,9 @@ dans `phil-dev.php`, lancées par `composer fuzz` dans le monodépôt à partir 
 
 | Cible | Ce qu'elle lit |
 |---|---|
-| `cbor` | Des éléments CBOR et des clés COSE |
-| `authenticator-data` | Les données d'authentificateur de WebAuthn |
-| `client-data` | Les données du client de WebAuthn |
 | `jwt` | Des jetons JSON Web, contre une seule clé connue |
 | `authorization-request` | La requête d'une demande d'autorisation |
 | `attestation` | Les déclarations d'attestation des nouvelles clés d'accès, `none` et `packed` |
+
+Les lecteurs de CBOR, de clés COSE, de données d'authentificateur et de données client sont ceux de phil/webauthn, qui
+les soumet au fuzzing sous `webauthn-cbor`, `webauthn-cose`, `webauthn-authenticator-data` et `webauthn-client-data`.

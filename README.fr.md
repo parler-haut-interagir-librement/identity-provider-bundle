@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=5a4974711afea4c6b755941fb55efcf9f7cec2ee1214e076d086970723ab9db0 -->
+<!-- phil-dev source-sha256=816647641797f40a6f6a262a262494d23032addfd0102c583536c3b0d0882dab -->
 # phil/identity-provider-bundle
 
 **Une brique d'identité ouverte pour Symfony : des comptes, un module par façon de se connecter et un fournisseur OpenID Connect.**
@@ -39,15 +39,16 @@ le minimum sur les personnes — aucune adresse de leur connexion, aucun jeton d
 | Numéro de téléphone vérifié par message texte, par le composant Notifier ou par un `SmsSender` à vous | Implémenté et testé |
 | Réauthentification sur Symfony 8.2 : `PHIL_STEP_UP`, preuves `AuthenticationMethodBadge` (RFC 8176), `requestReAuthentication()` | Implémenté et testé |
 | Appareils et sessions : liste, fermeture d'une session ou de toutes depuis un autre appareil, connexion risquée signalée | Implémenté et testé |
+| Activité récente : connexions, appareils et changements sensibles du compte, relus dans la piste d'audit | Implémenté et testé |
 | Identités fédérées par le port `ExternalProvider`, liées sans fusion sur une adresse non vérifiée | Implémenté et testé |
-| Fournisseur OpenID Connect : découverte, JWKS avec rotation, clés de signature de la base de données, de fichiers ou d'un module de sécurité matériel, clés chargées une seule fois, flux du code avec PKCE, rotation de l'actualisation, userinfo, révocation, introspection, déconnexion, déconnexion par canal arrière, sujets opaques et par paire, consentement | Implémenté et testé |
+| Fournisseur OpenID Connect : découverte, JWKS avec rotation, clés de signature de la base de données, de fichiers ou d'un module de sécurité matériel, clés chargées une seule fois, flux du code avec PKCE, rotation de l'actualisation, userinfo, révocation, introspection, déconnexion, déconnexion par canal arrière, sujets opaques et par paire, consentement, revendication `act` (RFC 8693) d'un compte qui agit pour un autre par le port `Delegations` | Implémenté et testé |
 | Magasins Doctrine sur SQLite, MySQL 8.4 et PostgreSQL 17 ; magasins en mémoire pour les tests | Implémenté et testé |
 | Gabarits dessinés avec les recettes du kit, des contrôleurs Stimulus pour les clés d'accès, leur saisie automatique et leurs signaux | Implémenté et testé |
 | Export et effacement des données d'un compte par `phil/privacy-bundle` quand il est installé : sessions fermées, jetons, clés d'accès, seconds facteurs et identités liées supprimés, compte vidé sauf son identifiant | Implémenté et testé |
 | Piste d'audit par `phil/audit-bundle` quand il est installé ; secrets chiffrés par le composant KeyManagement, en clair seulement quand la configuration le dit | Implémenté et testé |
 | Suite de conformité de l'OpenID Foundation : plans Basic OP, Config OP et RP-Initiated Logout OP, dans Docker | Exécutée et réussie — voir [Conformité OpenID](doc/fr/openid-conformance.md) |
 | Certification par l'OpenID Foundation, revue de sécurité par quelqu'un d'autre | Avant l'utilisation en production — voir [Modèle de menaces](doc/fr/threat-model.md) et [Guide du réviseur](doc/fr/security-review.md) |
-| Connexion entre appareils par code QR, authentification unique d'entreprise (SAML), comptes d'enfants avec un tuteur, comptes invités, comptes de service, usurpation d'identité auditée et revendication `act` (RFC 8693), enregistrement dynamique de clients, objets de requête, SMS comme deuxième facteur, inscription par clé d'accès d'abord, suppression de compte | Prévu |
+| Connexion entre appareils par code QR, authentification unique d'entreprise (SAML), comptes d'enfants avec un tuteur, comptes invités, comptes de service, usurpation d'identité auditée, octroi d'échange de jetons (RFC 8693), enregistrement dynamique de clients, objets de requête, SMS comme deuxième facteur, inscription par clé d'accès d'abord, suppression de compte | Prévu |
 
 ## Documentation
 
@@ -61,6 +62,7 @@ le minimum sur les personnes — aucune adresse de leur connexion, aucun jeton d
 | [Liens de connexion et numéros de téléphone](doc/fr/links-and-sms.md) | L'authentificateur `login_link` et la vérification par message texte. |
 | [Réauthentification](doc/fr/step-up.md) | `PHIL_STEP_UP` sur le mode sudo de Symfony Security 8.2, et la page de réauthentification. |
 | [Appareils et sessions](doc/fr/sessions.md) | Des sessions liées à des lignes, fermées depuis un autre appareil ; les connexions risquées. |
+| [Activité récente](doc/fr/activity.md) | La page des connexions, appareils et changements sensibles d'un compte, lue dans `phil/audit-bundle` ou dans votre journal. |
 | [Fournisseurs fédérés](doc/fr/external-providers.md) | Le port `ExternalProvider` et les règles qui lient les identités aux comptes. |
 | [Fournisseur OpenID Connect](doc/fr/oidc-provider.md) | Les points de terminaison, les clients et leur authentification — `private_key_jwt` compris —, les jetons et leurs familles, les jetons d'actualisation liés à la session, les ressources, l'octroi `client_credentials`, les sources de clés et leur rotation, le consentement, la déconnexion. |
 | [Modèle de menaces](doc/fr/threat-model.md) | Les actifs, les frontières de confiance, ce dont le bundle se défend et comment, les risques ouverts. |

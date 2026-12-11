@@ -7,10 +7,11 @@ composer install
 vendor/bin/phpunit --no-configuration tests
 ```
 
-The unit suite, under `tests/Unit`, runs without a kernel, a database or a network: the domain — encodings, TOTP
-against the vectors of RFC 6238, PKCE against those of RFC 7636, keys and JSON Web Signatures, the CBOR reader and the
-WebAuthn checks against a software authenticator —, the application services on memory stores, the stores on SQLite,
-the adapters and the configuration. In the monorepo, Infection holds the package at 100 % of covered mutants.
+The unit suite, under `tests/Unit`, runs without a kernel, a database or a network: the domain — encodings, TOTP against
+the vectors of RFC 6238, PKCE against those of RFC 7636, keys and JSON Web Signatures, the CBOR reader and the WebAuthn
+checks against the software authenticator of phil/webauthn-fixtures —, the application services on memory stores, the
+stores on SQLite, the adapters and the configuration. In the monorepo, Infection holds the package at 100 % of covered
+mutants.
 
 The functional tests, under `tests/Functional`, boot a small application with every module on and play the flows in a
 browser: registration and verification, the lock, the forgotten password, the second step, step-up, passkeys, sessions
@@ -42,9 +43,9 @@ The readers of what browsers, authenticators and clients send declare fuzz targe
 
 | Target | What it reads |
 |---|---|
-| `cbor` | CBOR items and COSE keys |
-| `authenticator-data` | The authenticator data of WebAuthn |
-| `client-data` | The client data of WebAuthn |
 | `jwt` | JSON Web Tokens, against one known key |
 | `authorization-request` | The query of an authorization request |
 | `attestation` | The attestation statements of new passkeys, `none` and `packed` |
+
+The readers of CBOR, COSE keys, authenticator data and client data are phil/webauthn's, which fuzzes them as
+`webauthn-cbor`, `webauthn-cose`, `webauthn-authenticator-data` and `webauthn-client-data`.

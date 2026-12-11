@@ -2,8 +2,8 @@
 
 Sensitive actions — changing the address or the password, adding or removing a passkey, turning the authenticator
 application on or off, new recovery codes, removing a phone number, closing every other session, unlinking a federated
-identity — need a recent proof of the account's strongest method. The bundle builds this on the sudo mode of Symfony
-Security 8.2.
+identity — and the recent activity page need a recent proof of the account's strongest method. The bundle builds this on
+the sudo mode of Symfony Security 8.2.
 
 ## The proofs
 
@@ -13,7 +13,7 @@ states its methods with `AuthenticationMethodBadge`, with the values of RFC 8176
 | Sign-in | Proofs |
 |---|---|
 | A password, by any authenticator of the firewall | `pwd` |
-| A passkey | `hwk`, `user`, and `mfa` when the person was verified |
+| A passkey | `hwk`, or `swk` when it is synced, `user`, and `mfa` when the person was verified |
 | A code of the authenticator application, a recovery code | `otp` |
 | A sign-in link, a federated provider | none stated: `*` (unspecified) |
 
@@ -23,7 +23,7 @@ A second sign-in in the same session adds its proofs to those the token holds.
 
 `StepUpVoter` grants `PHIL_STEP_UP` when the account proved, within `step_up.lifetime` seconds:
 
-- `hwk`, `otp` or `mfa`, for an account with a passkey or an authenticator application;
+- `hwk`, `swk`, `otp` or `mfa`, for an account with a passkey or an authenticator application;
 - one of them or `pwd`, for an account with a password and no stronger method;
 - any of them or `*`, for an account that signs in only through a federated provider, which proves it by signing in
   there again.

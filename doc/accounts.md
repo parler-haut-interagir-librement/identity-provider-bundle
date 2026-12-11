@@ -85,7 +85,9 @@ the address. The emails of the bundle go to the sign-in address; an `AccountMail
 `/register` takes the address, a name, and the password when the module `password` is on. An address that already
 has an account creates nothing and the page answers the same — "check your email" —, so that the form tells nobody
 who has an account; the event `identity.account.registration_for_known_email` lets the application warn the owner.
-A new account receives a link that verifies its address.
+A new account receives a link that verifies its address. The page also answers in the same time: the password is
+hashed in both cases, and the email, the event of a known address and the one of a new account,
+`identity.account.registered`, wait until the response is out — see [After the response](#after-the-response).
 
 ### Limiting the registrations
 
@@ -200,6 +202,12 @@ attacker's first guesses, and, with `password.breach_check`, be absent from Pwne
 breach source that does not answer does not refuse the password. The reasons go back as translation keys:
 `password.too_short`, `password.too_long`, `password.too_weak`, `password.breached`.
 
+To show the strength while it is typed, override `account/register.html.twig`, `account/reset.html.twig` and
+`account/account.html.twig` and wrap the field in the `password-strength` recipe of the common kit of the Symfony UX
+Toolkit, as [`phil/passwords` shows](../../passwords/doc/strength.md#in-the-browser): the meter's `low` set to
+`password.min_score`, and no `minScore`. The recipe follows the entropy of symfony/validator, not the estimator the
+bundle checks, so its score is only a hint; the server stays the judge.
+
 Passwords are hashed by the password hasher of Symfony Security: the bundle prepends `sodium` — Argon2id — for
 `AccountUser`, and the application may tune it in `security.password_hashers`.
 
@@ -226,8 +234,8 @@ phil_identity_provider:
 
 ## The forgotten password
 
-`/forgot-password` sends a link to the address when it has an account, and answers the same when it does not. The
-link of `/reset-password` is signed over the password hash and the date of its last change: it stops working once the
+`/forgot-password` sends a link to the address when it has an account, and answers the same, in the same time, when it
+does not: the address is looked up, and the link signed and sent, once the response is out. The link of `/reset-password` is signed over the password hash and the date of its last change: it stops working once the
 password changes, or after `links.reset_lifetime` seconds. Following it and choosing a password also verifies the
 address, which the link proved, and closes every session of the account.
 
@@ -243,8 +251,10 @@ in.
 `PasswordSignInListener` watches the password sign-ins of every authenticator of the firewall — `form_login`,
 `json_login`, `http_basic`. An unknown address has the password hashed by the hasher of `AccountUser` before it is
 refused, so that it takes as long as a wrong password; a registration with a known address hashes its password too.
-Before the password is checked, a locked account is refused with `account.locked`, so that guessing goes on against
-nothing; a wrong password counts towards the lock; a success clears the count. After `lockout.threshold` failures in
+Before the password is checked, a locked account is refused, so that guessing goes on against nothing: its stored hash
+is checked all the same and the answer thrown away, and the refusal is the one of a wrong password, `Invalid
+credentials.`, so that neither the time nor the message tells a guesser that the lock is on. That refusal, a
+`LockedAccountException`, does not count towards the lock; a wrong password does; a success clears the count. After `lockout.threshold` failures in
 a row, each further failure locks the account for twice as long as the one before, from `lockout.base` seconds up to
 `lockout.max`. The lock refuses the password only: a passkey, which a guessing attacker cannot replay, still signs in.
 Each failure is counted on the account read again under a lock of its row, so that failures at the same moment all
@@ -260,6 +270,18 @@ phil_identity_provider:
     lockout: false
     login_limiter: { enabled: true }
 ```
+
+## After the response
+
+The emails of the bundle — verification, change of address, reset, sign-in link, risky sign-in — are rendered and
+handed to the transport at `kernel.terminate`, once PHP-FPM has sent the response, so that a page that sends one
+answers as fast as a page that sends none. `AfterResponseAccountMailer` decorates `AccountMailer`, the bundle's or the
+application's, and keeps each message in `Application\Contract\AfterResponse`; `TerminateAfterResponse` runs them at
+`kernel.terminate`, at `console.terminate` for a command, and at the reset of the services between two requests of a
+worker. A reset asked for an address, and the events of a registration, wait the same way. Everything runs in the same
+process, in the locale of the request: nothing waits in a queue. An error of the transport no longer shows on the page,
+which already said "check your email": it is thrown after the other messages left, for the error handler of the
+application to log.
 
 ## Limiting the sign-ins
 
@@ -305,6 +327,18 @@ store — Redis, a database — counts for all of them, and `login_limiter.lock_
 attempts at the same moment both count. The bundle hands the pool to the `RateLimitGuard` of `phil/rate-limit`: in the
 `prod` environment, a pool local to each server — the filesystem, APCu, an array — fails the container build, unless
 `login_limiter.single_server: true` says the application runs on one server.
+
+## Reporting abuse
+
+With phil/rate-limit-bundle installed and its channel of abuse on, `Infrastructure\Abuse\AbuseReports` reports there
+what an attack on the accounts leaves behind: a failed sign-in to a known account (`identity_provider.sign_in_failed`,
+with the count of `failures`), an account locked (`identity_provider.account_locked`), a refresh token used twice
+(`identity_provider.token_reuse`), a sign-in refused by the `login_throttling` of a firewall
+(`identity_provider.login_throttled`, with the `firewall`) and a registration refused by its limits
+(`identity_provider.registration_limited`). No account, address or identifier is reported: the channel names the
+client by its anonymized network and logs one line per kind, client and route each window
+([phil/rate-limit-bundle](https://github.com/parler-haut-interagir-librement/rate-limit-bundle/blob/main/doc/abuse.md)).
+A sign-in to an unknown address records no event; the throttling of the firewall reports a client that keeps trying.
 
 ## Where the links point
 

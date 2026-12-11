@@ -17,22 +17,25 @@
 | `Application\SecondFactors` | The authenticator application and the recovery codes. |
 | `Application\PhoneVerification` | The verification of a phone number. |
 | `Application\Sessions` | The signed-in sessions of an account. |
+| `Application\Activity\RecentActivity`, `ActivityEntry`, `ActivityKind` | The recent activity of an account, its events and their groups. |
+| `Infrastructure\Audit\AuditBundleActivityLog` | The events read back from `phil/audit-bundle`. |
 | `Application\ExternalIdentities`, `Application\ExternalIdentity`, `Application\ExternalSignIn` | Federated identities and the accounts they sign in. |
 | `Application\Oidc\FileSigningKeys` | The signing keys read from files. |
 | `Application\Oidc\Authorization`, `Tokens`, `SigningKeys`, `ClientRegistry`, `ClientAssertions`, `Claims`, `UserClaims`, `LogoutTokens`, `Subjects`, `ProviderSettings` | The OpenID Connect provider. |
 | `Application\AccountUser` | The account as Symfony Security sees it. |
 | `Application\Modules` | The modules turned on. |
 | `Application\Journal`, `Application\Event\IdentityEvent`, `Application\Event\IdentityEventType` | The events, written to the audit trail and dispatched. |
-| `Application\Contract\SecretCipher`, `ChallengeStore`, `SmsSender`, `AccountMailer`, `AuditRecorder`, `Transactions`, `LinkOrigin`, `ClaimsProvider`, `LogoutNotifier`, `AccountIdGenerator`, `AddressCanonicalizer`, `SigningKeySource`, `Signer` | The ports. |
+| `Application\Contract\SecretCipher`, `ChallengeStore`, `SmsSender`, `AccountMailer`, `AuditRecorder`, `ActivityLog`, `Transactions`, `LinkOrigin`, `ClaimsProvider`, `Delegations`, `LogoutNotifier`, `AccountIdGenerator`, `AddressCanonicalizer`, `SigningKeySource`, `Signer` | The ports. |
 | `Infrastructure\Routing\RouterLinkOrigin` | The links of the emails generated on `public_origin`, and the boot refused in `prod` without it or `framework.trusted_hosts`. |
 | `Infrastructure\Security\RegistrationRateLimiter` | The limits of registration and the delay between two verification emails. |
+| `Infrastructure\Abuse\AbuseReports` | What the bundle reports to the channel of abuse of phil/rate-limit-bundle, registered when that bundle is installed. |
 | `Infrastructure\DependencyInjection\LoginLinkPostOnlyPass` | `check_post_only` set on the `login_link` authenticator of the bundle's check route. |
 | `Infrastructure\Doctrine\BinaryKeysListener` | The binary collation of the keys on MySQL and MariaDB. |
 | `Infrastructure\Messenger\SendLogoutToken`, `SendLogoutTokenHandler`, `MessengerLogoutNotifier` | The back-channel logout, through Messenger. |
 | `Application\Exception\Refused`, `OAuthError`, `DeliveryFailed` | What the services refuse, with translation keys or OAuth errors. |
 | `Domain\Model\*` | The rows of each module. |
 | `Domain\Contract\*Repository` | The stores of each module. |
-| `Domain\WebAuthn\RelyingParty`, `Cbor`, `AuthenticatorData`, `ClientData`, `CoseKey`, `PublicKey` | WebAuthn. |
+| `Domain\WebAuthn\RelyingParty` | WebAuthn: the options of both ceremonies, and their responses verified by phil/webauthn's `Verifier`. |
 | `Domain\WebAuthn\AttestationStatement`, `AttestationPolicy`, `AttestationType` | The attestation of new passkeys and what the site accepts of it. |
 | `Domain\Account\AccountState`, `AddressPurpose` | The states of an account and the purposes of its addresses. |
 | `Application\Jose\Jws`, `Application\Jose\PrivateKey`, `Application\Jose\LoadedKeys`, `Domain\Jose\SigningAlgorithm` | JSON Web Signatures, the provider's keys loaded once, and their verification through `web-token/jwt-library`. |
@@ -68,6 +71,7 @@
 | `sms` | `_phone` `/account/phone`, `_phone_start`, `_phone_confirm`, `_phone_remove` |
 | `sessions` | `_sessions` `/account/sessions`, `_sessions_close`, `_sessions_close_others`, `_consent_withdraw` with `oidc` |
 | `step_up` | `_reauthenticate` `/reauthenticate` |
+| `activity` | `_activity` `/account/activity` |
 | `external` | `_external` `/account/identities`, `_external_unlink`, `_external_start` `/login/with/{provider}`, `_external_callback` `/login/with/{provider}/callback` |
 | `oidc` | `_oidc_discovery`, `_oidc_jwks`, `_oidc_authorize`, `_oidc_consent`, `_oidc_token`, `_oidc_revoke`, `_oidc_introspect`, `_oidc_userinfo`, `_oidc_end_session` |
 

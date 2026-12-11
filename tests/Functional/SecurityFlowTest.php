@@ -6,6 +6,7 @@ namespace Phil\IdentityProviderBundle\Tests\Functional;
 
 use Phil\IdentityProviderBundle\Application\AccountLinks;
 use Phil\IdentityProviderBundle\Application\Accounts;
+use Phil\IdentityProviderBundle\Application\Contract\AfterResponse;
 use Phil\IdentityProviderBundle\Application\SecondFactors;
 use Phil\IdentityProviderBundle\Application\Sessions;
 use Phil\IdentityProviderBundle\Domain\Contract\AccountSessionRepository;
@@ -16,6 +17,7 @@ use Phil\IdentityProviderBundle\Infrastructure\Http\AccountController;
 use Phil\IdentityProviderBundle\Infrastructure\Http\PasskeyController;
 use Phil\IdentityProviderBundle\Infrastructure\Http\SessionController;
 use Phil\IdentityProviderBundle\Infrastructure\Http\StepUpController;
+use Phil\IdentityProviderBundle\Infrastructure\Http\TerminateAfterResponse;
 use Phil\IdentityProviderBundle\Infrastructure\Http\TotpController;
 use Phil\IdentityProviderBundle\Infrastructure\Security\OneTimeCodeAuthenticator;
 use Phil\IdentityProviderBundle\Infrastructure\Security\PasskeyAuthenticator;
@@ -24,7 +26,7 @@ use Phil\IdentityProviderBundle\Infrastructure\Security\SecondFactorListener;
 use Phil\IdentityProviderBundle\Infrastructure\Security\SessionChallengeStore;
 use Phil\IdentityProviderBundle\Infrastructure\Security\SessionListener;
 use Phil\IdentityProviderBundle\Infrastructure\Security\StepUpVoter;
-use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Authenticator;
+use Phil\WebauthnFixtures\Device;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DomCrawler\Crawler;
@@ -144,7 +146,7 @@ final class SecurityFlowTest extends FunctionalTestCase
         self::assertSame('localhost', $options['rp']['id'] ?? null);
         self::assertIsString($options['challenge']);
 
-        $authenticator = new Authenticator('localhost', 'http://localhost');
+        $authenticator = new Device('localhost', 'http://localhost');
         $this->client->request('POST', '/account/passkeys/register?name=Laptop', server: ['HTTP_X_CSRF_TOKEN' => $token, 'CONTENT_TYPE' => 'application/json'], content: $authenticator->register($options['challenge']));
         self::assertResponseStatusCodeSame(201);
         $created = json_decode($this->content(), true);
@@ -211,7 +213,7 @@ final class SecurityFlowTest extends FunctionalTestCase
         $options = json_decode($this->content(), true);
         self::assertIsArray($options);
         self::assertIsString($options['challenge']);
-        $this->client->request('POST', '/account/passkeys/register?name=Laptop', server: ['HTTP_X_CSRF_TOKEN' => $token, 'CONTENT_TYPE' => 'application/json'], content: new Authenticator('localhost', 'http://localhost')->register($options['challenge']));
+        $this->client->request('POST', '/account/passkeys/register?name=Laptop', server: ['HTTP_X_CSRF_TOKEN' => $token, 'CONTENT_TYPE' => 'application/json'], content: new Device('localhost', 'http://localhost')->register($options['challenge']));
         self::assertResponseStatusCodeSame(201);
 
         $crawler = $this->client->request('GET', '/account');
@@ -234,6 +236,8 @@ final class SecurityFlowTest extends FunctionalTestCase
         self::assertSelectorTextContains('main', 'ada@lovelace.example waits');
 
         $this->service(AccountLinks::class)->sendEmailChange($stored);
+        // Outside a request, nothing terminates: the email leaves when the work kept is run.
+        $this->service(TerminateAfterResponse::class, AfterResponse::class)->run();
         $email = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $email);
         preg_match('#href="([^"]+)"#', (string) $email->getHtmlBody(), $link);
@@ -247,6 +251,7 @@ final class SecurityFlowTest extends FunctionalTestCase
         self::assertNotNull($stored);
         $this->service(Accounts::class)->changeEmail($stored, 'countess@lovelace.example');
         $this->service(AccountLinks::class)->sendEmailChange($stored);
+        $this->service(TerminateAfterResponse::class, AfterResponse::class)->run();
         $email = self::getMailerMessage(2);
         self::assertInstanceOf(Email::class, $email);
         preg_match('#href="([^"]+)"#', (string) $email->getHtmlBody(), $link);

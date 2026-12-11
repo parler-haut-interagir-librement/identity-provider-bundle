@@ -61,6 +61,8 @@ phil_identity_provider:
 | `open_routes` | `[]` | Routes reachable before the second step of a sign-in, by their exact names, such as the logout route; in development, `_wdt` and `_profiler` if the toolbar should show. Beside them, only the challenge, the code it posts and the sign-in with a passkey are open. |
 | `mailer.from` | `null` | The sender of the emails; without it, nothing is sent and the events still are. |
 | `audit` | `auto` | `auto` writes to `phil/audit-bundle` when it is installed, `none` nowhere, or the id of an `AuditRecorder`. |
+| `activity.log` | `auto` | Where the [recent activity](activity.md) page reads: `auto` reads `phil/audit-bundle` when the events are written there, `none` turns the page off, or the id of an `ActivityLog`. |
+| `activity.days`, `activity.limit` | `90`, `50` | How far back the page reads, 1 to 3660 days, and the most events it shows, 1 to 500. |
 | `secrets.kms_key` | `null` | The key of the KeyManagement component that encrypts TOTP secrets and private signing keys. With the modules `totp` or `oidc`, null is refused unless `secrets.allow_plaintext_secrets` is true; a key without `symfony/key-management` is refused. |
 | `secrets.allow_plaintext_secrets` | `false` | Whether TOTP secrets and private signing keys may be kept in clear when no key is set, as in tests; the access controls of the database are then their only protection. |
 | `secrets.encrypter`, `secrets.decrypter` | `key_management.encrypter`, `key_management.decrypter` | The services of the KeyManagement component. |
@@ -79,6 +81,7 @@ phil_identity_provider:
 | `sessions` | on | — | `phil_identity_session` |
 | `step_up` | on | the firewall's `re_authentication_entry_point` | — |
 | `external` | off | a package implementing `ExternalProvider` | `phil_identity_linked` |
+| `activity` | on when there is a log to read | `activity.log`: `phil/audit-bundle` written to, or an `ActivityLog` | — |
 | `oidc` | off | `oidc.issuer` | `phil_identity_client`, `phil_identity_consent`, `phil_identity_code`, `phil_identity_token`, `phil_identity_signing_key` |
 
 ## Options of each module
@@ -151,6 +154,7 @@ phil_identity_provider:
 | `oidc.client_authentication.clock_skew` | `60` | Seconds a time of a client assertion may be off, 0 to 300. |
 | `oidc.client_authentication.assertion_max_lifetime` | `300` | The furthest ahead, in seconds, the expiry of a client assertion may be, 1 to 3600; its `jti` is kept that long. |
 | `oidc.client_authentication.legacy_assertion_audiences` | `false` | Whether a client assertion may also name the token endpoint at the issuer's origin, and its audiences in an array; off, its `aud` is the issuer, as a string (draft-ietf-oauth-rfc7523bis). |
+| `oidc.actor_chain_limit` | `1` | The most actors a token names in its `act` claim (RFC 8693), each nested in the one it acts through, 1 to 5; a longer chain is refused. See [Who acts for whom](oidc-provider.md#who-acts-for-whom). |
 | `oidc.require_nonce_without_pkce` | `true` | Whether an authorization request without a PKCE challenge, from a client registered with `--pkce-optional`, must carry a `nonce` (RFC 9700, section 2.1.1); `false` only for a test suite that plays such a client without one. |
 | `oidc.refresh_token_bound_to_session` | `true` | Whether a refresh token issued in a session is refused once the session is closed, past `sessions.idle_timeout` or `sessions.max_age` — the refresh closing it then —, or older than `oidc.session_max_age`, its family revoked; a refresh counts as the activity of the session. |
 | `oidc.session_max_age` | `null` | Seconds after a session opened past which its refresh tokens are no longer issued nor accepted; null for no bound but the end of the session. |
