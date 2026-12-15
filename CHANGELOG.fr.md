@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=0bf7b323ec9e6ab18aa434be9e8d296e2aff2054eb36325f78953451fb7472ab -->
+<!-- phil-dev source-sha256=fea8ced889fbd498e12a6c8c3df1ae193527af415d885d6b59d088ddc6a06452 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,39 @@
 Tous les changements notables de `phil/identity-provider-bundle` seront consignés dans ce fichier.
 
 Les mises à jour devraient suivre les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.7.0-alpha - 2026-12-15
+
+### Sécurité
+
+- Un lien de réinitialisation est aussi signé sur l'adresse à laquelle il a été envoyé, et `Accounts::resetPassword()`
+  vérifie cette adresse sous le verrou de la ligne du compte : un lien encore en circulation à une ancienne adresse ne
+  pose plus de mot de passe une fois le changement d'adresse confirmé (audit P-1). Les liens de réinitialisation envoyés
+  avant la mise à jour cessent de fonctionner ; la personne en redemande un.
+- Une identité fédérée n'est liée à un compte connecté que si le compte l'a demandé : le formulaire de
+  `/account/identities` envoie à `phil_identity_provider_external_link` (`POST /account/identities/link/{provider}`),
+  après une preuve récente (`PHIL_STEP_UP`) et avec son jeton CSRF, ce qui garde l'intention dans la session dix minutes
+  (`LinkIntents`) ; le retour la prend une fois, pour ce compte et ce fournisseur. Une session seule qui atteignait le
+  retour ajoutait une façon de se connecter au compte. `ExternalIdentities::resolve()` prend `$linkAsked` et refuse
+  avec `external.link_unconfirmed` sinon ; `ExternalAuthenticator` et `ExternalController` prennent `LinkIntents`
+  (audit P-2).
+- La page de confirmation d'un lien de connexion porte un jeton CSRF de la session, `phil_identity_provider_login_link`,
+  que `LoginLinkIntentListener` vérifie avant que l'authentificateur `login_link` consomme le lien : un autre site ne
+  peut plus envoyer un lien de son propre compte depuis le navigateur d'un visiteur et le connecter à ce compte. Un
+  `_token` parmi les paramètres du lien est écarté (audit P-24).
+- Le point de jetons vérifie l'expiration, l'adresse de redirection et le vérificateur PKCE d'un code avant de le marquer
+  utilisé : qui détient un code intercepté sans son vérificateur ne le dépense pas et ne révoque pas, en le rejouant,
+  les jetons qu'il a donnés (audit P-100).
+- Exige `phil/safe-http` 0.5.0-alpha, publiée en même temps que cette version avec ses correctifs de sécurité
+  (identifiants gardés sur la première origine d'une redirection, résolution du nom bornée par le délai) ; les versions
+  antérieures ne sont plus acceptées. Un hôte sans adresse échoue maintenant comme injoignable plutôt que refusé.
+
+### Modifié
+
+- `tests/Conformance/run.sh` joue la suite de conformité de l'OpenID Foundation en `release-v5.3.5` par défaut. Les
+  plans Basic OP, Config OP et RP-Initiated Logout OP passent comme avant, avec les trois mêmes avertissements
+  expliqués ; `doc/openid-conformance.md` nomme les écarts que les plans laissent de côté.
+- Accepte `phil/url` 0.2, la version mineure qu'ouvre sa branche principale, ainsi que 0.1.6.
 
 ## 0.6.0-alpha - 2026-12-11
 
