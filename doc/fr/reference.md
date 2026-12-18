@@ -43,7 +43,7 @@
 | `Domain\Oidc\AuthorizationRequestParser`, `AuthorizationRequest`, `Pkce`, `QueryString`, `Scopes`, `TokenKind`, `ClientAuthMethod`, `SubjectType` | Le protocole du fournisseur. |
 | `Domain\Totp\Totp`, `Domain\Security\RecoveryCodes`, `Domain\Security\LockoutPolicy` | Mots de passe à usage unique, codes de récupération, verrou. |
 | `Domain\Encoding\Base64Url`, `Base32`, `Der` | Encodages. |
-| `Domain\Exception\*` | Les exceptions, qui implémentent toutes `IdentityProviderException`. |
+| `Domain\Exception\*` | Les exceptions, qui implémentent toutes `IdentityProviderException` ; `VerificationFailed` et `AuthorizationError` implémentent aussi `Phil\Ddd\Exception\DomainError`. Une valeur qu'un modèle ou un réglage refuse lève `Phil\Ddd\Exception\InvalidValue`. |
 | `Infrastructure\Federation\Contract\ExternalProvider` | Le port des fournisseurs fédérés. |
 
 ## Services pour le pare-feu
@@ -101,6 +101,7 @@ horaire du processus.
 | `phil:identity-provider:client:disable` | Désactive un client, ou renouvelle son secret avec `--rotate-secret`. |
 | `phil:identity-provider:rotate-keys` | Fait tourner les clés de signature de la base de données ; `--now` active tout de suite la clé en attente ; avec `oidc.signing_keys.automatic_rotation: false`, seuls `--force` ou `--now` font tourner les clés. |
 | `phil:identity-provider:seal-key` | Scelle un fichier de clé privée sous `secrets.kms_key`, pour la source `file` des clés de signature ; avec `secrets.kms_key` réglé. |
+| `phil:identity-provider:seal-totp-secrets` | Chiffre sous `secrets.kms_key` les secrets TOTP qu'une version antérieure gardait en clair, qui n'ouvrent aucun code d'ici là ; avec le module `totp`. |
 | `phil:identity-provider:purge` | Retire les codes, les jetons, les assertions de client, les jetons de lien et les marques de familles révoquées expirés et les sessions fermées ou inactives. |
 
 ## Événements

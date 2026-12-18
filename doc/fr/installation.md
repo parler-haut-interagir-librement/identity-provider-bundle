@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=144ffbcacc1586f2bae409b6316b2eb4665179b64d6b3bc018b4ba0fce1a3540 -->
+<!-- phil-dev source-sha256=8fbaf446f3b9b0bd1380c11f0188e05b53ca954675bb070deec5c26d15ec9ac6 -->
 # Installation
 
 ```sh
@@ -11,15 +11,15 @@ trouve dans le dépôt de recettes de PHIL, lu une fois que l'application décla
 `extra.symfony.endpoint` ; sans lui, enregistrez le bundle et écrivez la configuration à la main, comme ci-dessous. Le
 pare-feu reste à écrire par l'application.
 
-Le paquet exige PHP 8.5 ou une version plus récente avec les extensions `mbstring`, `openssl` et `sodium`, Symfony 8.2
+Le paquet exige PHP 8.5 ou une version plus récente avec les extensions `mbstring`, `openssl` et `sodium`, Symfony 8.2.2
 ou une version plus récente, Doctrine ORM 3.7 ou une version plus récente et `web-token/jwt-library` 4.2 ou une version
 plus récente ; le composant Rate Limiter compte les
 inscriptions et, avec `login_limiter`, les connexions par identifiant. Le composant Mailer envoie ses courriels, le
 composant Notifier ses messages texte, le composant KeyManagement chiffre ses secrets, StimulusBundle sert son
 contrôleur de clés d'accès, et Symfony UX Twig Component avec les recettes du kit dessine ses pages : chacun est
 facultatif. Les modules `totp` et `oidc` gardent des secrets, et
-refusent de démarrer sans `secrets.kms_key` sauf si `secrets.allow_plaintext_secrets: true` permet de les garder en
-clair.
+refusent de démarrer sans `secrets.kms_key` : les secrets TOTP sont toujours chiffrés, et seules les clés de signature
+peuvent rester en clair, avec `secrets.allow_plaintext_secrets: true`.
 
 ## Le bundle
 
@@ -208,11 +208,11 @@ dessinent leurs parties avec des recettes du kit PHIL UX, installées dans l'app
 rien n'est rendu depuis `vendor/` :
 
 ```sh
-php bin/console ux:install alert --kit=github.com/parler-haut-interagir-librement/ux-kit
-php bin/console ux:install button --kit=github.com/parler-haut-interagir-librement/ux-kit
-php bin/console ux:install card --kit=github.com/parler-haut-interagir-librement/ux-kit
-php bin/console ux:install field --kit=github.com/parler-haut-interagir-librement/ux-kit
-php bin/console ux:install input --kit=github.com/parler-haut-interagir-librement/ux-kit
+php bin/console ux:install alert --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
+php bin/console ux:install button --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
+php bin/console ux:install card --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
+php bin/console ux:install field --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
+php bin/console ux:install input --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
 ```
 
 Les recettes ont les noms, les props et les blocs du kit Shadcn du Toolkit : un site sur Tailwind les installe donc

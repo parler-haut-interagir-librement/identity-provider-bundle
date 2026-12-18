@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Phil\IdentityProviderBundle\Tests\Unit\Domain;
 
 use DateTimeImmutable;
+use Phil\Ddd\Exception\InvalidValue;
 use Phil\IdentityProviderBundle\Domain\Account\AccountState;
-use Phil\IdentityProviderBundle\Domain\Exception\InvalidValue;
 use Phil\IdentityProviderBundle\Domain\Jose\SigningAlgorithm;
 use Phil\IdentityProviderBundle\Domain\Model\Account\Account;
 use Phil\IdentityProviderBundle\Domain\Model\External\LinkedIdentity;
@@ -277,6 +277,7 @@ final class ModelsTest extends TestCase
         }
 
         self::assertSame(180, mb_strlen(Account::normalizeEmail(str_repeat('a', 174).'@b.cde')));
+        self::assertSame([null, 'Ada'], [Account::normalizeName(' '), Account::normalizeName(' Ada ')], 'checked before the account is built');
         self::assertSame(str_repeat('a', 36), Account::register(str_repeat('a', 36), 'ada@example.com', $now)->id());
     }
 
@@ -319,10 +320,12 @@ final class ModelsTest extends TestCase
         $now = new DateTimeImmutable('2026-11-14 10:00:00');
         $totp = TotpCredential::enroll(self::ID, 'sealed', $now);
 
-        self::assertSame([self::ID, 'sealed', $now, null, null, false], [$totp->accountId(), $totp->storedSecret(), $totp->createdAt(), $totp->confirmedAt(), $totp->lastCounter(), $totp->isConfirmed()]);
+        self::assertSame([self::ID, 'sealed', $now, null, null, false], [$totp->accountId(), $totp->ciphertext(), $totp->createdAt(), $totp->confirmedAt(), $totp->lastCounter(), $totp->isConfirmed()]);
         $totp->accept(7, $now);
         $totp->accept(8, $now->modify('+1 hour'));
         self::assertSame([8, $now, true], [$totp->lastCounter(), $totp->confirmedAt(), $totp->isConfirmed()]);
+        $totp->sealAgain('sealed again');
+        self::assertSame(['sealed again', 8, true], [$totp->ciphertext(), $totp->lastCounter(), $totp->isConfirmed()]);
 
         $codes = RecoveryCodeSet::generate(self::ID, ['a', 'b', 'c'], $now);
         self::assertSame([self::ID, ['a', 'b', 'c'], 3, $now], [$codes->accountId(), $codes->hashes(), $codes->remaining(), $codes->createdAt()]);

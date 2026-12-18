@@ -6,6 +6,80 @@ All notable changes to `phil/identity-provider-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.8.0-alpha - 2026-12-18
+
+### Added
+
+- `password.strength_meter`, off by default: the forms that choose a password — registration, reset, account page —
+  wrap the field in the `password-strength` recipe of the Symfony UX Toolkit, its meter turning from red at
+  `password.min_score` and its labels translated (`password.strength.0` to `password.strength.4`). It is a hint, never a
+  gate: the recipe has no `minScore`, and the server still judges. The application installs the recipe first.
+- The token-exchange grant (RFC 8693), off by default (`oidc.token_exchange`): a confidential client exchanges an
+  access token it holds — issued to it, or for one of its resources — for another, for the resource it names among its
+  own (`resource`, or `audience`), with the scopes of the token or fewer and never `offline_access`. The new token lives
+  no longer than the one exchanged, in its family and its session, so that whatever ends that one ends it. An actor
+  token, the access token of the person who acts, names that person in `act`, checked as a delegation is. Discovery
+  lists the grant once it is on.
+- The `act` claim also in the userinfo answer and in the logout token of a session in which the person acted for
+  another account; that logout token names the account acted for in `sub`, as the tokens did. `claims_supported`
+  lists `act` once the application wires a `Delegations` service.
+- `passkey/_invitation.html.twig`, an invitation to sign in with a passkey, the same for everyone, shown on the pages of
+  a forgotten password and of a sign-in link with the module `passkeys`, and offered to the application's sign-in form.
+- `phil:identity-provider:seal-totp-secrets`, with the module `totp`: encrypts under `secrets.kms_key` the TOTP secrets
+  an earlier version kept in clear. To run once after the upgrade.
+
+### Changed
+
+- Requires `phil/ddd-bundle` 0.5 and `phil/ddd` 0.1, the shared vocabulary of the bundles with a Domain layer. The
+  values a model or a setting refuses throw `Phil\Ddd\Exception\InvalidValue` instead of the bundle's own
+  `Domain\Exception\InvalidValue`, removed with no alias: an application that catches it changes its `use`, and it no
+  longer implements `IdentityProviderException`. `VerificationFailed` and `AuthorizationError` implement
+  `Phil\Ddd\Exception\DomainError`: an application catches them with the other errors of the domain in a single
+  `catch`; `MalformedInput`, bytes a reader could not read, is not an error of the domain and stays as it was.
+- When a person acts for another account, the code is issued only once that account consented to the client itself,
+  as the person who acts did on the consent page; otherwise the authorization answers `consent_required`. A
+  first-party client asks neither.
+- `LogoutNotifier::sessionEnded()` takes a fourth argument, `$acting`, the account each client's tokens were about and
+  its actors; `SendLogoutToken` carries `$actors`, and `LogoutTokens::issue()` takes them.
+- `Tokens::bearer()` returns the `act` claim of the token as a fourth element.
+- `GrantRepository::forget()` also removes the codes and tokens that name the account among their actors.
+- The development requirements take `phil/ux-kit-bundle`, the new name of `phil/ux-kit`, which the suggestions name too.
+- `SecretCipher` gains `isEncrypted()`, and `SecondFactorRepository` gains `totpAccountIds()`. The property of
+  `TotpCredential` is `$ciphertext`, read by `ciphertext()` in place of `storedSecret()`, and `sealAgain()` replaces it;
+  the column stays `secret`.
+- Accepts `phil/url` 0.3, the minor version its main branch opens, as well as 0.1.6 and 0.2.
+
+### Security
+
+- The TOTP secrets are always encrypted: the module `totp` refuses to start without `secrets.kms_key`, and
+  `secrets.allow_plaintext_secrets` now covers the private signing keys only. A secret kept in clear by an earlier
+  version opens no code, since whoever could write the row would choose the codes:
+  `phil:identity-provider:seal-totp-secrets` encrypts them. Doctrine Doctor no longer reports `TotpCredential::$secret`.
+- A registration from the form looks the address up, hashes the password, writes the new account and sends its link
+  once the response is out (`Accounts::registerAfterResponse()`): a known address and a new one answer in the same
+  time, without the extra write of a new account telling them apart. The address, the password and the name are still
+  checked before the answer.
+- The request of a sign-in link looks the address up, signs the link, sends it and journals it once the response is
+  out, as a reset does.
+- A disabled account is refused as a wrong password is, by any method: `DisabledAccountException` carries the message
+  `Invalid credentials.`, and a password sign-in checks the stored hash first, so that neither the time nor the
+  message tells that the address has an account. The key `account.disabled` is no longer shown, and the refusal does
+  not count towards the lock.
+- The erasure of an account deletes the codes and tokens issued while it acted for another account, which name it.
+- Refuses `symfony/mailer` and `symfony/mime` before 8.2.2 when installed: the package runs them when the application
+  has them, and the security releases of Symfony of 2026-12-16 fix the advisories on the earlier versions, which are no
+  longer accepted. The advisories fixed: `symfony/mailer` `CVE-2026-149610` and `CVE-2026-151733`; `symfony/mime`
+  `CVE-2026-149604` (high), `CVE-2026-149605` (high), `CVE-2026-149606` (high), `CVE-2026-149607` and `CVE-2026-149608`.
+- Requires `phil/passwords` 0.4.1-alpha, its latest security release; earlier versions are no longer accepted.
+- Requires `phil/rate-limit` 0.1.3-alpha, its latest security release; earlier versions are no longer accepted.
+
+### Fixed
+
+- `passkey/_sign_in.html.twig` with `{conditional: false}` turns conditional mediation off: the `default` filter read
+  `false` as empty and kept it on.
+- `tests/Conformance/compose.yaml` defaults `PHIL_CONFORMANCE_WORK` to `var/conformance` at the root of the repository,
+  as `run.sh` does, so that `docker compose` works without the script.
+
 ## 0.7.1-alpha - 2026-12-16
 
 ### Changed

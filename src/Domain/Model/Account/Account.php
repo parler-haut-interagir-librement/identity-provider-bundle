@@ -6,8 +6,8 @@ namespace Phil\IdentityProviderBundle\Domain\Model\Account;
 
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
+use Phil\Ddd\Exception\InvalidValue;
 use Phil\IdentityProviderBundle\Domain\Account\AccountState;
-use Phil\IdentityProviderBundle\Domain\Exception\InvalidValue;
 use Phil\IdentityProviderBundle\Domain\Security\LockoutPolicy;
 use SensitiveParameter;
 
@@ -428,7 +428,12 @@ final class Account
         $this->changeState(AccountState::Active, $now);
     }
 
-    private static function normalizeName(?string $name): ?string
+    /**
+     * The display name trimmed, null when empty.
+     *
+     * @throws InvalidValue past NAME_MAX_LENGTH characters
+     */
+    public static function normalizeName(?string $name): ?string
     {
         $name = null === $name ? '' : trim($name);
 

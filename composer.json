@@ -30,10 +30,12 @@
         "ext-sodium": "*",
         "doctrine/dbal": "^4.6",
         "doctrine/orm": "^3.8",
-        "phil/passwords": "^0.4@dev",
-        "phil/rate-limit": "^0.1@dev",
+        "phil/ddd": "^0.1@dev",
+        "phil/ddd-bundle": "^0.5@dev",
+        "phil/passwords": "^0.4.1@dev",
+        "phil/rate-limit": "^0.1.3@dev",
         "phil/safe-http": "^0.5.1@dev",
-        "phil/url": "^0.1.6@dev || ^0.2@dev",
+        "phil/url": "^0.1.6@dev || ^0.2@dev || ^0.3@dev",
         "phil/webauthn": "^0.1@dev",
         "psr/clock": "^1.0",
         "psr/event-dispatcher": "^1.0",
@@ -63,7 +65,7 @@
         "phil/audit-bundle": "^0.3@dev",
         "phil/privacy-bundle": "^0.6@dev",
         "phil/rate-limit-bundle": "^0.3@dev",
-        "phil/ux-kit": ">=0.5.0-alpha <1.0",
+        "phil/ux-kit-bundle": ">=0.5.0-alpha <1.0",
         "phil/webauthn-fixtures": "^0.1@dev",
         "phpunit/phpunit": "^13.4",
         "psr/log": "^3.0",
@@ -86,14 +88,18 @@
         "symfony/translation-contracts": "^3.8",
         "symfony/twig-bridge": "^8.2",
         "symfony/twig-bundle": "^8.2",
-        "symfony/ux-twig-component": "^3.9",
+        "symfony/ux-twig-component": "^3.9.1",
         "symfony/yaml": "^8.2"
+    },
+    "conflict": {
+        "symfony/mailer": "<8.2.2",
+        "symfony/mime": "<8.2.2"
     },
     "suggest": {
         "phil/audit-bundle": "To write every event of the accounts to a hash-chained audit trail",
         "phil/privacy-bundle": "For an account's data in the export and the erasure of a person's data: sessions closed, tokens, passkeys and second factors deleted, the account closed and emptied",
         "phil/rate-limit-bundle": "To report failed and throttled sign-ins, locked accounts, refused registrations and reused tokens to the common channel of abuse",
-        "phil/ux-kit": "For the recipes the templates draw — Alert, Button, Card, Field, Input —, through the Symfony UX Toolkit",
+        "phil/ux-kit-bundle": "For the recipes the templates draw — Alert, Button, Card, Field, Input —, through the Symfony UX Toolkit",
         "symfony/console": "For the commands of the clients, the rotation of the keys and the purge",
         "symfony/http-client": "For the back-channel logout: the logout tokens posted to the clients",
         "symfony/key-management": "To encrypt the TOTP secrets and the private signing keys under a key management service",
@@ -117,7 +123,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.7.x-dev"
+            "dev-main": "0.8.x-dev"
         }
     }
 }

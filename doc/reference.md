@@ -42,7 +42,7 @@
 | `Domain\Oidc\AuthorizationRequestParser`, `AuthorizationRequest`, `Pkce`, `QueryString`, `Scopes`, `TokenKind`, `ClientAuthMethod`, `SubjectType` | The provider's protocol. |
 | `Domain\Totp\Totp`, `Domain\Security\RecoveryCodes`, `Domain\Security\LockoutPolicy` | One-time passwords, recovery codes, the lock. |
 | `Domain\Encoding\Base64Url`, `Base32`, `Der` | Encodings. |
-| `Domain\Exception\*` | The exceptions, all implementing `IdentityProviderException`. |
+| `Domain\Exception\*` | The exceptions, all implementing `IdentityProviderException`; `VerificationFailed` and `AuthorizationError` also implement `Phil\Ddd\Exception\DomainError`. A value a model or a setting refuses throws `Phil\Ddd\Exception\InvalidValue`. |
 | `Infrastructure\Federation\Contract\ExternalProvider` | The port of federated providers. |
 
 ## Services for the firewall
@@ -100,6 +100,7 @@ process.
 | `phil:identity-provider:client:disable` | Disables a client, or rotates its secret with `--rotate-secret`. |
 | `phil:identity-provider:rotate-keys` | Rotates the signing keys of the database; `--now` activates the pending key at once; with `oidc.signing_keys.automatic_rotation: false`, only `--force` or `--now` rotates. |
 | `phil:identity-provider:seal-key` | Seals a private key file under `secrets.kms_key`, for the file source of signing keys; with `secrets.kms_key` set. |
+| `phil:identity-provider:seal-totp-secrets` | Encrypts under `secrets.kms_key` the TOTP secrets an earlier version kept in clear, which open no code until then; with the module `totp`. |
 | `phil:identity-provider:purge` | Removes expired codes, tokens, client assertions, link tokens and marks of revoked families, and closed or idle sessions. |
 
 ## Events

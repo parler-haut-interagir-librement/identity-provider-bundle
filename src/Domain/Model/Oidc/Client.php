@@ -6,8 +6,8 @@ namespace Phil\IdentityProviderBundle\Domain\Model\Oidc;
 
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
+use Phil\Ddd\Exception\InvalidValue;
 use Phil\IdentityProviderBundle\Domain\Encoding\Base64Url;
-use Phil\IdentityProviderBundle\Domain\Exception\InvalidValue;
 use Phil\IdentityProviderBundle\Domain\Exception\MalformedInput;
 use Phil\IdentityProviderBundle\Domain\Jose\SigningAlgorithm;
 use Phil\IdentityProviderBundle\Domain\Oidc\ClientAuthMethod;
@@ -313,6 +313,16 @@ final class Client
     public function allowsResource(string $resource): bool
     {
         return \in_array($resource, $this->resources ?? [], true);
+    }
+
+    /**
+     * Whether the client holds the token rightfully, to exchange it: issued to it, or for one of its resources.
+     */
+    public function holds(IssuedToken $token): bool
+    {
+        $audience = $token->audience();
+
+        return $token->clientId() === $this->id || (null !== $audience && $this->allowsResource($audience));
     }
 
     public function verifySecret(#[SensitiveParameter] string $secret): bool

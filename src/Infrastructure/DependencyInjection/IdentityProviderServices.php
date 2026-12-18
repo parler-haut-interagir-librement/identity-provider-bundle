@@ -75,6 +75,7 @@ use Phil\IdentityProviderBundle\Infrastructure\Console\PurgeCommand;
 use Phil\IdentityProviderBundle\Infrastructure\Console\ReplaceClientKeysCommand;
 use Phil\IdentityProviderBundle\Infrastructure\Console\RotateKeysCommand;
 use Phil\IdentityProviderBundle\Infrastructure\Console\SealKeyCommand;
+use Phil\IdentityProviderBundle\Infrastructure\Console\SealTotpSecretsCommand;
 use Phil\IdentityProviderBundle\Infrastructure\Doctrine\BinaryKeysListener;
 use Phil\IdentityProviderBundle\Infrastructure\Doctrine\DoctrineAccountAddressRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Doctrine\DoctrineAccountRepository;
@@ -126,8 +127,6 @@ use Phil\IdentityProviderBundle\Infrastructure\Notifier\NotifierSmsSender;
 use Phil\IdentityProviderBundle\Infrastructure\Privacy\IdentityPrivacy;
 use Phil\IdentityProviderBundle\Infrastructure\Routing\RouteLoader;
 use Phil\IdentityProviderBundle\Infrastructure\Routing\RouterLinkOrigin;
-use Phil\IdentityProviderBundle\Infrastructure\Secret\KeyManagementSecretCipher;
-use Phil\IdentityProviderBundle\Infrastructure\Secret\PlainSecretCipher;
 use Phil\IdentityProviderBundle\Infrastructure\Security\AccountUserChecker;
 use Phil\IdentityProviderBundle\Infrastructure\Security\AccountUserProvider;
 use Phil\IdentityProviderBundle\Infrastructure\Security\ExternalAuthenticator;
@@ -197,7 +196,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *     default_target: string,
  *     open_routes: list<string>,
  *     mailer: array{from: ?string},
- *     password: array{min_score: int<0, 4>, breach_check: bool, http_client: string, semaphore: array{enabled: bool, slots: positive-int, wait: float, lock_factory: ?string}},
+ *     password: array{min_score: int<0, 4>, breach_check: bool, strength_meter: bool, http_client: string, semaphore: array{enabled: bool, slots: positive-int, wait: float, lock_factory: ?string}},
  *     lockout: array{enabled: bool, threshold: positive-int, base: positive-int, max: positive-int},
  *     login_limiter: array{enabled: bool, max_attempts: positive-int, network_max_attempts: positive-int, account_max_attempts: positive-int, interval: string, cache_pool: string, lock_factory: ?string, single_server: bool},
  *     links: array{verify_lifetime: positive-int, reset_lifetime: positive-int, mode: string},
@@ -207,7 +206,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *     step_up: array{attribute: string, lifetime: positive-int},
  *     sessions: array{touch_interval: non-negative-int, idle_timeout: non-negative-int, max_age: non-negative-int},
  *     external: array{link_verified_email: bool, register: bool},
- *     oidc: array{issuer: ?string, algorithm: string, code_lifetime: positive-int, access_token_lifetime: positive-int, id_token_lifetime: positive-int, refresh_token_lifetime: positive-int, key_activation_delay: non-negative-int, retired_key_retention: non-negative-int, allow_localhost: bool, lock_factory: string, signing_keys: array{source: string, automatic_rotation: bool, files: list<array{path: string, kid: ?string}>, sealed: bool, service: ?string}, extra_scopes: list<string>, client_authentication: array{methods: non-empty-list<string>, clock_skew: int<0, 300>, assertion_max_lifetime: int<1, 3600>, legacy_assertion_audiences: bool}, require_nonce_without_pkce: bool, actor_chain_limit: int<1, 5>, refresh_token_bound_to_session: bool, session_max_age: ?positive-int, id_token: array{acr: ?string, idp: ?string, session_start: bool}, subject: array{type: string, salt: ?string}, backchannel_logout: array{enabled: bool, bus: string, http_client: string, timeout: positive-int}},
+ *     oidc: array{issuer: ?string, algorithm: string, code_lifetime: positive-int, access_token_lifetime: positive-int, id_token_lifetime: positive-int, refresh_token_lifetime: positive-int, key_activation_delay: non-negative-int, retired_key_retention: non-negative-int, allow_localhost: bool, lock_factory: string, signing_keys: array{source: string, automatic_rotation: bool, files: list<array{path: string, kid: ?string}>, sealed: bool, service: ?string}, extra_scopes: list<string>, client_authentication: array{methods: non-empty-list<string>, clock_skew: int<0, 300>, assertion_max_lifetime: int<1, 3600>, legacy_assertion_audiences: bool}, require_nonce_without_pkce: bool, actor_chain_limit: int<1, 5>, token_exchange: bool, refresh_token_bound_to_session: bool, session_max_age: ?positive-int, id_token: array{acr: ?string, idp: ?string, session_start: bool}, subject: array{type: string, salt: ?string}, backchannel_logout: array{enabled: bool, bus: string, http_client: string, timeout: positive-int}},
  *     secrets: array{kms_key: ?string, allow_plaintext_secrets: bool, encrypter: string, decrypter: string},
  *     audit: string,
  *     activity: array{log: string, days: positive-int, limit: positive-int},
@@ -311,7 +310,7 @@ final class IdentityProviderServices
     {
         $modules = array_keys(array_filter($config['modules']));
         self::assertModules($modules, $config);
-        self::assertSecrets($modules, $config['secrets'], interface_exists(EncrypterInterface::class));
+        KeyAndAttestationServices::assertSecrets($modules, $config['secrets'], interface_exists(EncrypterInterface::class));
         $clock = new Reference($config['clock']);
 
         $activity = self::activityLog($container, $config);
@@ -408,28 +407,6 @@ final class IdentityProviderServices
     }
 
     /**
-     * The modules "totp" and "oidc" keep secrets — the TOTP secrets, the private signing keys —: they are encrypted under
-     * `secrets.kms_key`, and kept in clear only when `secrets.allow_plaintext_secrets` says so. A key without the
-     * KeyManagement component is refused rather than ignored.
-     *
-     * @param list<string>                                                $modules
-     * @param array{kms_key: ?string, allow_plaintext_secrets: bool, ...} $secrets
-     * @param bool                                                        $keyManagement whether `symfony/key-management` is installed
-     *
-     * @throws InvalidConfigurationException
-     */
-    public static function assertSecrets(array $modules, array $secrets, bool $keyManagement): void
-    {
-        if (null !== $secrets['kms_key'] && !$keyManagement) {
-            throw new InvalidConfigurationException('"secrets.kms_key" needs symfony/key-management: install it, the secrets are never kept in clear in its place.');
-        }
-
-        if (null === $secrets['kms_key'] && !$secrets['allow_plaintext_secrets'] && [] !== array_intersect([Modules::TOTP, Modules::OIDC], $modules)) {
-            throw new InvalidConfigurationException('The modules "totp" and "oidc" keep secrets: set "secrets.kms_key" to encrypt them, or "secrets.allow_plaintext_secrets" to true to keep them in clear.');
-        }
-    }
-
-    /**
      * @param list<string> $modules
      * @param Config       $config
      */
@@ -511,12 +488,7 @@ final class IdentityProviderServices
                 ->addTag('kernel.event_listener', ['event' => LoginFailureEvent::class, 'method' => 'onLoginFailure']);
         }
 
-        if (null !== $config['secrets']['kms_key']) {
-            $container->register(SecretCipher::class, KeyManagementSecretCipher::class)
-                ->setArguments([new Reference($config['secrets']['encrypter']), new Reference($config['secrets']['decrypter']), $config['secrets']['kms_key']]);
-        } else {
-            $container->register(SecretCipher::class, PlainSecretCipher::class);
-        }
+        KeyAndAttestationServices::secretCipher($container, $config['secrets']);
 
         $container->register(ChallengeStore::class, SessionChallengeStore::class)->setArguments([new Reference('request_stack')]);
 
@@ -837,6 +809,7 @@ final class IdentityProviderServices
             $config['oidc']['client_authentication']['legacy_assertion_audiences'],
             $config['oidc']['require_nonce_without_pkce'],
             $config['oidc']['actor_chain_limit'],
+            $config['oidc']['token_exchange'],
         ]);
         $container->register(SigningKeys::class, SigningKeys::class)
             ->setArguments([new Reference(SigningKeyRepository::class), new Reference(SecretCipher::class), new Reference(ProviderSettings::class), $clock, new Reference($config['oidc']['lock_factory']), $journal])
@@ -852,7 +825,7 @@ final class IdentityProviderServices
             ->setArguments([new Reference(ClientRepository::class), new Reference(GrantRepository::class), new Reference(AccountRepository::class), new Reference(SigningKeySource::class), new Reference(ProviderSettings::class), $clock, $journal, new Reference(AccountSessionRepository::class, ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Sessions::class, ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference(Delegations::class, ContainerInterface::NULL_ON_INVALID_REFERENCE)])
             ->setPublic(true);
 
-        self::controller($container, MetadataController::class, [new Reference(ProviderSettings::class), new Reference(SigningKeySource::class), new Reference('router'), 300, $config['oidc']['backchannel_logout']['enabled']]);
+        self::controller($container, MetadataController::class, [new Reference(ProviderSettings::class), new Reference(SigningKeySource::class), new Reference('router'), 300, $config['oidc']['backchannel_logout']['enabled'], new Reference(Delegations::class, ContainerInterface::NULL_ON_INVALID_REFERENCE)]);
         self::controller($container, AuthorizeController::class, [new Reference(Authorization::class), new Reference(Pages::class), new Reference('security.token_storage'), new Reference('router'), $clock, $config['oidc']['issuer'], new Reference('security.helper')]);
         self::controller($container, TokenController::class, [new Reference(Tokens::class), new Reference('router')]);
         $container->registerForAutoconfiguration(ClaimsProvider::class)->addTag(self::CLAIMS_PROVIDER_TAG);
@@ -901,7 +874,7 @@ final class IdentityProviderServices
     {
         $container->register(KitComponents::class, KitComponents::class)->setArguments([$config['kit_subdirectory']]);
         $container->register(IdentityExtension::class, IdentityExtension::class)
-            ->setArguments([new Reference(KitComponents::class), new Reference(Modules::class)])
+            ->setArguments([new Reference(KitComponents::class), new Reference(Modules::class), $config['password']['strength_meter'], $config['password']['min_score']])
             ->addTag('twig.attribute_extension')
             ->addTag('twig.runtime');
         $container->register(RouteLoader::class, RouteLoader::class)->setArguments([new Reference(Modules::class), '%kernel.environment%'])->addTag('routing.loader');
@@ -929,7 +902,7 @@ final class IdentityProviderServices
         }
 
         if (\in_array(Modules::LOGIN_LINK, $modules, true)) {
-            self::controller($container, LoginLinkController::class, [$pages, new Reference(AccountRepository::class), new Reference(LoginLinkHandlerInterface::class), new Reference(Journal::class), $optional(AccountMailer::class), new Reference(LinkOrigin::class)]);
+            self::controller($container, LoginLinkController::class, [$pages, new Reference(AccountRepository::class), new Reference(LoginLinkHandlerInterface::class), new Reference(Journal::class), $optional(AccountMailer::class), new Reference(LinkOrigin::class), new Reference(AfterResponse::class), new Reference('request_stack')]);
             $container->register(LoginLinkIntentListener::class, LoginLinkIntentListener::class)
                 ->setArguments([$pages])
                 ->addTag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'method' => 'onRequest', 'priority' => LoginLinkIntentListener::PRIORITY]);
@@ -953,6 +926,10 @@ final class IdentityProviderServices
 
         if (\in_array(Modules::EXTERNAL, $modules, true)) {
             self::controller($container, ExternalController::class, [$pages, new Reference(ExternalProviders::class), new Reference(ExternalIdentities::class), new Reference('router'), new Reference(LinkIntents::class)]);
+        }
+
+        if (class_exists(Command::class) && \in_array(Modules::TOTP, $modules, true)) {
+            $container->register(SealTotpSecretsCommand::class, SealTotpSecretsCommand::class)->setArguments([new Reference(SecondFactors::class)])->addTag('console.command');
         }
 
         if (class_exists(Command::class)) {
