@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a5a954ff420fe6554f63e8835cfc7e683dd9b8aa8bc942f85aa829cb84973780 -->
+<!-- phil-dev source-sha256=03047c82538b4222f44aa3b04bbb4095ff935ac1c82fe2e1e51b5dd0923c8145 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,27 @@
 Tous les changements notables de `phil/identity-provider-bundle` seront consignés dans ce fichier.
 
 Les mises à jour devraient suivre les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.8.1-alpha - 2026-12-22
+
+### Modifié
+
+- Les dépendances de développement prennent `phil/audit-bundle` 0.4, la version mineure publiée le 2026-12-18, et aucune
+  plus ancienne.
+- Les pages dessinent avec les nouveaux `Button` et `Alert` de `phil/ux-kit-bundle` : un bouton destructeur ou un
+  refus prend `danger`, un bouton d'envoi `primary` ; les refus et les avis, rendus avec la page, n'ont pas de rôle
+  live.
+
+### Corrigé
+
+- Les codes, les jetons, les sessions et les blocages durent le temps prévu autour d'un changement d'heure, quand
+  l'horloge est dans un fuseau qui en a un : l'écart était d'une heure.
+
+### Sécurité
+
+- Exige `twig/twig` 3.32.1 : la version de sécurité de Twig du 2026-12-21 corrige les avis sur les versions antérieures,
+  qui ne sont plus acceptées. Les avis corrigés : `CVE-2026-156287` (élevé), `CVE-2026-156288`, `CVE-2026-156285` et
+  `CVE-2026-156286`.
 
 ## 0.8.0-alpha - 2026-12-18
 

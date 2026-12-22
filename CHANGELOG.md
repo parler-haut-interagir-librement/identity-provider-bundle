@@ -6,6 +6,26 @@ All notable changes to `phil/identity-provider-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.8.1-alpha - 2026-12-22
+
+### Changed
+
+- The development requirements take `phil/audit-bundle` 0.4, the minor version published on 2026-12-18, and no earlier
+  one.
+- The pages draw with the new `Button` and `Alert` of `phil/ux-kit-bundle`: a destructive button or a refusal takes
+  `danger`, a submit button `primary`; the refusals and the notices, rendered with the page, take no live role.
+
+### Fixed
+
+- Codes, tokens, sessions and lockouts last the time set around a change of time, when the clock runs in a timezone that
+  has one: it was an hour off.
+
+### Security
+
+- Requires `twig/twig` 3.32.1: the security release of Twig of 2026-12-21 fixes the advisories on the earlier versions,
+  which are no longer accepted. The advisories fixed: `CVE-2026-156287` (high), `CVE-2026-156288`, `CVE-2026-156285` and
+  `CVE-2026-156286`.
+
 ## 0.8.0-alpha - 2026-12-18
 
 ### Added
