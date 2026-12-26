@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=7125c5a568e273eee59354673c9eebcc51e08b6304715ea9713566f5ebf02eb1 -->
+<!-- phil-dev source-sha256=59c09af95f9d085e42a110094d0c61fa416830a895ff6f5ff9c33ce5b9658235 -->
 # Installation
 
 ```sh
@@ -18,8 +18,8 @@ inscriptions et, avec `login_limiter`, les connexions par identifiant. Le compos
 composant Notifier ses messages texte, le composant KeyManagement chiffre ses secrets, StimulusBundle sert son
 contrôleur de clés d'accès, et Symfony UX Twig Component avec les recettes du kit dessine ses pages : chacun est
 facultatif. Les modules `totp` et `oidc` gardent des secrets, et
-refusent de démarrer sans `secrets.kms_key` : les secrets TOTP sont toujours chiffrés, et seules les clés de signature
-peuvent rester en clair, avec `secrets.allow_plaintext_secrets: true`.
+refusent de démarrer sans `secrets.kms_key` : ni les secrets TOTP ni les clés de signature de la base
+de données ne sont jamais gardés en clair.
 
 ## Le bundle
 
@@ -30,6 +30,42 @@ Phil\IdentityProviderBundle\PhilIdentityProviderBundle::class => ['all' => true]
 
 Le bundle associe à Doctrine les tables des modules activés et préconfigure le hacheur de mots de passe de ses
 utilisateurs : Argon2id (`sodium`). Générez la migration des tables avec `bin/console doctrine:migrations:diff`.
+
+## Mise à niveau depuis 0.8
+
+- Avec `phil/audit-bundle` enregistré et son `serializer` réglé, `audit: auto` écrit maintenant les événements des
+  comptes dans sa piste, dans le segment `identity`, et la page `/account/activity` s'allume : ni l'un ni l'autre ne se
+  faisait avant. Créez la table de la piste avant la mise à niveau : sans elle, une connexion échoue quand son événement
+  s'écrit. Les événements d'avant ne sont pas dans la piste. Pour garder les choses comme elles étaient, réglez
+  `audit: none` ; pour garder la piste sans la page, `activity.log: none`.
+- `secrets.allow_plaintext_secrets` disparaît : retirez-le — les recettes d'avant la 0.9 l'écrivaient sous `when@test`
+  dans `config/packages/phil_identity_provider.yaml`, et l'environnement de test ne démarre pas avec lui —, et réglez `secrets.kms_key` (voir [la clé](totp.md)), dans
+  l'environnement de test aussi quand il active `totp` ou `oidc`. Lancez ensuite une fois
+  `bin/console phil:identity-provider:seal-signing-keys`, juste après la mise à jour : une clé de signature gardée en
+  clair ne signe rien d'ici là. Une clé qui était en clair l'est aussi dans les sauvegardes de la base : renouvelez-la,
+  par `phil:identity-provider:rotate-keys --now`.
+- `ExternalProvider::start()` rend un `ExternalStart`, la réponse et son `state`, et `state()` lit celui que le retour
+  rapporte : un fournisseur à vous ajoute les deux. Avec un gabarit à vous pour `external/identities`, faites le lien
+  vers la route `phil_identity_provider_external_link_confirm`.
+- Les liens qui confirment un changement d'adresse envoyés avant la mise à niveau cessent de fonctionner : la personne
+  redemande le changement.
+- Une réinitialisation qui vérifie l'adresse pour la première fois retire les clés d'accès, seconds facteurs, identités
+  liées, numéro de téléphone, autres adresses et consentements ajoutés avant. Avec un gabarit à vous pour
+  `account/reset_done`, montrez `reset.first_proof` quand `first_proof` est vrai, et les nombres de
+  `remaining`, les accès qu'un compte déjà vérifié garde. Un `Accounts` que vous construisez vous-même prend
+  `SignInMethods`, puis `Oidc\GrantRevocation`.
+- `phil_identity_account` gagne `failed_codes`, `codes_locked_until` et `session_generation`, et `phil_identity_token`
+  gagne `parent_id`, avec son index : lancez `bin/console doctrine:migrations:diff` et migrez. Aucune ligne ne change.
+- `AccountMailer` gagne `sendEmailChangeRequested()`, l'avis envoyé à l'adresse actuelle dès qu'un changement est
+  demandé, et `sendCodesLocked()` ; avec des gabarits à vous, ajoutez `email/email_change_requested` et
+  `email/codes_locked`. `name` est nul dans tout message à une adresse qui n'est pas vérifiée comme celle du compte.
+- `GrantRepository` gagne `exchangedFor()`, `isTokenRevoked()` et `grantedBy()`, et `AccountSessionRepository::purge()`
+  garde les sessions fermées depuis la date : un stockage à vous suit.
+- Avec `remember_me` ou `http_basic` dans le pare-feu, un compte qui a une application d'authentification est maintenant
+  envoyé à la deuxième étape dès la première requête aussi. Avec `remember_me`, donnez à ses `signature_properties`
+  `[password, sessionGeneration]` (voir [Se souvenir de moi](sessions.md#se-souvenir-de-moi)).
+- Un code ou un jeton d'actualisation d'un client qui n'est pas de première partie est refusé dès que le compte ne
+  consent plus à ses portées. Une application qui enregistre elle-même des codes enregistre aussi le consentement.
 
 ## Mise à niveau depuis 0.5
 
@@ -165,7 +201,7 @@ security:
                 enable_csrf: true
             login_link:                       # the module login_link
                 check_route: phil_identity_provider_login_link_check
-                signature_properties: [userIdentifier, passwordChangedAt]
+                signature_properties: [userIdentifier, email, passwordChangedAt]
                 lifetime: 600
                 max_uses: 1
                 check_post_only: true         # set by the bundle whatever is written here

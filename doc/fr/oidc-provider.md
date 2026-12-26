@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a2198da12d8f9251bed83bc9448247557a92c8f6a0bc53381bec77771a562cc1 -->
+<!-- phil-dev source-sha256=96c2e1becad2b42a674873893cfd8f78d623ff900973b2b0e268628d40d38e18 -->
 # Fournisseur OpenID Connect
 
 Le module `oidc` fait du site un fournisseur OpenID Connect pour ses clients : d'autres sites et applications
@@ -266,6 +266,21 @@ Une personne peut agir pour un autre compte — un parent pour un enfant — qua
 deux questions. `actingFor()` nomme les comptes pour lesquels la personne connectée agit dans la session ; `allows()`
 dit si un compte peut agir pour un autre à un moment donné. Sans un tel service, personne n'agit pour personne.
 
+Un jeton nomme qui agit, jamais ce que cette personne peut faire : le client ouvre une session ordinaire du compte
+représenté. `allows()` ne répond donc oui que si la personne peut y faire tout ce que peut le compte. L'adaptateur de
+`phil/delegated-accounts-bundle`, dès la 0.2, demande un droit à part, `identity.sign-in` :
+
+- La délégation nomme `identity.sign-in`, et aucun contexte : une délégation limitée à un contexte ne permet jamais
+  la connexion ailleurs.
+- Ce droit est retenu par défaut : accordez-le avec `allowWithheldRights: true`.
+- Sans lui, le client reçoit `access_denied`, même quand la personne peut passer à ce compte sur votre site.
+- Les délégations accordées avant la 0.2, celles des tuteurs comprises, ne le nomment pas : accordez de nouveau celles
+  qui doivent permettre la connexion ailleurs.
+- `sign_in_right`, dans la configuration de `phil/delegated-accounts-bundle`, donne un autre nom à ce droit.
+
+Votre propre service `Delegations` fait la même vérification : une délégation qui permet seulement de lire des factures
+ne doit pas connecter son acteur.
+
 Le code porte alors sur le compte représenté, et ses jetons nomment les acteurs dans la revendication `act` (RFC 8693,
 section 4.1) du jeton d'accès, du jeton d'identité et de l'introspection : le compte qui agit pour lui et, imbriqué
 dedans, celui qui agit par cet acteur, chacun par son `sub` pour le client.
@@ -302,7 +317,7 @@ ressources qui transmet la requête d'une personne à un autre service est le ca
 - Le nouveau jeton est pour la ressource que le client nomme parmi les siennes — `resource`, ou `audience`, pas les
   deux — ou pour le fournisseur ; avec les portées du jeton, ou moins par `scope`, jamais `offline_access`. Il ne vit
   pas plus longtemps que le jeton échangé, dans sa famille et sa session : révoquer la famille, ou fermer la session,
-  met fin aux deux.
+  met fin aux deux ; révoquer le jeton échangé met fin à ceux qui en viennent, l'un après l'autre.
 - Un `actor_token`, avec un `actor_token_type` du même type, est le jeton d'accès de la personne qui agit : le nouveau
   jeton la nomme dans `act`, une fois la chaîne vérifiée comme une délégation. Un jeton sujet qui nomme déjà des
   acteurs n'en prend aucun.
@@ -434,7 +449,10 @@ signature) — et dont `jwks()` et `publicKey()` publient les clés publiques. N
 ## Consentement et déconnexion
 
 La page de consentement nomme le client et chaque portée en mots ; le consentement couvre les portées accordées, et une
-demande de plus redemande. Le compte le retire depuis la page de ses sessions, ce qui révoque les jetons du client.
+demande de plus redemande. Le compte le retire depuis la page de ses sessions, ce qui révoque les codes
+et les jetons du client, ceux que d'autres clients en ont échangés et ceux où le compte est celui qui agit. Un code ou
+un jeton d'actualisation ne sert que tant que le consentement couvre ses portées, pour un client qui n'est pas de
+première partie : celui émis ou renouvelé au moment du retrait est refusé.
 
 `/oidc/logout` avec un `id_token_hint` émis pour le compte connecté déconnecte sur-le-champ ; sans lui, il demande à la
 personne de confirmer, de sorte qu'un lien ne peut déconnecter personne. Il retourne ensuite au

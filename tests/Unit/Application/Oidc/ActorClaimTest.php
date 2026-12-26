@@ -28,9 +28,9 @@ use Phil\IdentityProviderBundle\Infrastructure\Http\Oidc\UserinfoController;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryClientRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryGrantRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemorySigningKeyRepository;
-use Phil\IdentityProviderBundle\Infrastructure\Secret\PlainSecretCipher;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\DatedDelegations;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Query;
+use Phil\IdentityProviderBundle\Tests\Unit\Fixture\RecordingCipher;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Services;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -140,6 +140,23 @@ final class ActorClaimTest extends TestCase
         $request = $authorization->parse(['response_type' => 'code', 'client_id' => 'first', 'redirect_uri' => self::REDIRECT, 'scope' => 'openid', 'state' => 'xyz', 'code_challenge' => Pkce::challengeOf(self::VERIFIER), 'code_challenge_method' => 'S256']);
 
         self::assertNotSame('', Query::get($authorization->issueCode($request, $this->parent, $this->services->clock->now(), ['pwd'], null), 'code'));
+    }
+
+    public function testAConsentWithdrawnByThePersonWhoActsEndsWhatNamesThem(): void
+    {
+        $this->actAsChild();
+        $code = $this->code($this->parent);
+        $response = $this->tokens()->exchangeCode($this->client, $this->code($this->parent), self::REDIRECT, self::VERIFIER);
+        $authorization = new Authorization($this->clients, $this->grants, $this->settings, $this->services->clock, $this->services->journal, $this->delegations);
+
+        $consent = $this->clients->consent($this->parent->id(), 'app');
+        self::assertNotNull($consent);
+        $this->clients->removeConsent($consent);
+        $this->assertOAuthError('invalid_grant', fn (): array => $this->tokens()->exchangeCode($this->client, $code, self::REDIRECT, self::VERIFIER));
+        self::assertTrue($this->tokens()->introspect($this->client, (string) $response['access_token'])['active']);
+
+        $authorization->withdrawConsent($this->parent, 'app');
+        self::assertFalse($this->tokens()->introspect($this->client, (string) $response['access_token'])['active']);
     }
 
     public function testATokenOfAPersonActingForThemselfHasNoActClaim(): void
@@ -364,6 +381,8 @@ final class ActorClaimTest extends TestCase
         $authorization = new Authorization($this->clients, $this->grants, $this->settings, $this->services->clock, $this->services->journal, $this->delegations);
         $request = $authorization->parse(['response_type' => 'code', 'client_id' => 'app', 'redirect_uri' => self::REDIRECT, 'scope' => $scope, 'state' => 'xyz', 'code_challenge' => Pkce::challengeOf(self::VERIFIER), 'code_challenge_method' => 'S256']);
 
+        $authorization->grantConsent($account, $request);
+
         return $authorization->issueCode($request, $account, $this->services->clock->now(), ['pwd'], null);
     }
 
@@ -379,7 +398,7 @@ final class ActorClaimTest extends TestCase
 
     private function keys(): SigningKeys
     {
-        return new SigningKeys($this->keyStore, new PlainSecretCipher(), $this->settings, $this->services->clock, new LockFactory(new InMemoryStore()), $this->services->journal);
+        return new SigningKeys($this->keyStore, new RecordingCipher(), $this->settings, $this->services->clock, new LockFactory(new InMemoryStore()), $this->services->journal);
     }
 
     /**

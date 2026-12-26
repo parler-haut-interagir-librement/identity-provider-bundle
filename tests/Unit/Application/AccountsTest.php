@@ -11,12 +11,30 @@ use Phil\IdentityProviderBundle\Application\Event\IdentityEvent;
 use Phil\IdentityProviderBundle\Application\Event\IdentityEventType;
 use Phil\IdentityProviderBundle\Application\Exception\Refused;
 use Phil\IdentityProviderBundle\Application\Journal;
+use Phil\IdentityProviderBundle\Application\Oidc\GrantRevocation;
+use Phil\IdentityProviderBundle\Application\Oidc\ProviderSettings;
 use Phil\IdentityProviderBundle\Application\PasswordRules;
 use Phil\IdentityProviderBundle\Application\Sessions;
+use Phil\IdentityProviderBundle\Application\SignInMethods;
 use Phil\IdentityProviderBundle\Domain\Account\AccountState;
+use Phil\IdentityProviderBundle\Domain\Jose\SigningAlgorithm;
+use Phil\IdentityProviderBundle\Domain\Model\Account\Account;
+use Phil\IdentityProviderBundle\Domain\Model\Oidc\Consent;
+use Phil\IdentityProviderBundle\Domain\Model\Oidc\IssuedToken;
+use Phil\IdentityProviderBundle\Domain\Model\Passkey\Passkey;
+use Phil\IdentityProviderBundle\Domain\Model\Totp\RecoveryCodeSet;
+use Phil\IdentityProviderBundle\Domain\Model\Totp\TotpCredential;
+use Phil\IdentityProviderBundle\Domain\Oidc\TokenKind;
 use Phil\IdentityProviderBundle\Domain\Security\LockoutPolicy;
+use Phil\IdentityProviderBundle\Domain\WebAuthn\RegisteredCredential;
 use Phil\IdentityProviderBundle\Infrastructure\Http\TerminateAfterResponse;
+use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryAccountAddressRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryAccountSessionRepository;
+use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryClientRepository;
+use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryGrantRepository;
+use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryLinkedIdentityRepository;
+use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryPasskeyRepository;
+use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemorySecondFactorRepository;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\CountingAccounts;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\CountingHasher;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Services;
@@ -151,6 +169,10 @@ final class AccountsTest extends TestCase
             ['ada@example.com', 'short', null, 'password.too_short'],
             ['ada@example.com', 'password', null, 'password.too_weak'],
             ['ada@example.com', Services::STRONG, str_repeat('n', 101), 'name.too_long'],
+            ['ada@example.com', Services::STRONG, "Ada\nhttps://phishing.example", 'name.invalid'],
+            ['ada@example.com', Services::STRONG, "Ada\u{2028}Lovelace", 'name.invalid'],
+            ['ada@example.com', Services::STRONG, "Ada\u{2029}Lovelace", 'name.invalid'],
+            ['ada@example.com', Services::STRONG, "Ada\xFF", 'name.invalid'],
         ] as [$email, $password, $name, $reason]) {
             try {
                 $services->accounts()->register($email, $password, $name);
@@ -359,6 +381,123 @@ final class AccountsTest extends TestCase
 
         $accounts->changePassword($account, Services::STRONG);
         self::assertTrue($store->get($current->id())->isClosed());
+    }
+
+    public function testANewPasswordDropsTheChangeOfAddressThatWaits(): void
+    {
+        $services = new Services();
+        $accounts = $services->accounts();
+        $account = $services->account();
+
+        foreach ([
+            static fn () => $accounts->changePassword($account, 'violet staple horse battery correct'),
+            static fn () => $accounts->removePassword($account),
+            static fn (): bool => $accounts->resetPassword($services->accounts->get($account->id()) ?? throw new LogicException(), Services::STRONG),
+        ] as $newPassword) {
+            self::assertTrue($accounts->changeEmail($account, 'intruder@example.com'));
+            $newPassword();
+            self::assertNull($services->accounts->get($account->id())?->pendingEmail());
+            self::assertNull($accounts->confirmEmailChange($services->accounts->get($account->id()) ?? throw new LogicException()));
+        }
+
+        self::assertSame('ada@example.com', $services->accounts->get($account->id())?->email());
+    }
+
+    public function testANameKeepsItsLengthAndItsReason(): void
+    {
+        $services = new Services();
+        $account = $services->account();
+        $services->accounts()->rename($account, ' '.str_repeat('é', 100).' ');
+        self::assertSame(str_repeat('é', 100), $account->displayName());
+
+        foreach (["Ada\tLovelace" => 'name.invalid', str_repeat('é', 99)."\n." => 'name.too_long', str_repeat('é', 98)."\n. " => 'name.invalid'] as $name => $reason) {
+            try {
+                $services->accounts()->rename($account, $name);
+                self::fail($reason);
+            } catch (Refused $refused) {
+                self::assertSame([$reason], $refused->reasons);
+            }
+        }
+    }
+
+    public function testANameNoDictionaryTakesWholeStillLetsThePasswordBeReset(): void
+    {
+        $services = new Services();
+        $account = $services->account();
+        $services->accounts()->rename($account, str_repeat('İ', 33));
+
+        self::assertTrue($services->accounts()->resetPassword($account, 'violet staple horse battery correct'));
+    }
+
+    public function testAResetRevokesTheTokensOfNoSession(): void
+    {
+        $services = new Services();
+        $account = $services->account();
+        $now = $services->clock->now();
+        $grants = new InMemoryGrantRepository();
+        $grants->saveToken(IssuedToken::issue('token', TokenKind::Access, 'FAMILY', 'app', $account->id(), ['openid'], null, $now, [], $now, $now->modify('+1 day')));
+
+        $settings = new ProviderSettings('https://id.example', SigningAlgorithm::ES256);
+        $accounts = new Accounts($services->accounts, $services->hasher, $services->rules, $services->journal, $services->clock, grants: new GrantRevocation($grants, $settings));
+
+        self::assertTrue($accounts->resetPassword($account, 'violet staple horse battery correct'));
+        self::assertSame([], $grants->activeFor($account->id()));
+        self::assertTrue($grants->isFamilyRevoked('FAMILY'));
+        self::assertSame(0, $grants->purge($now->modify('+'.$settings->refreshTokenLifetime.' seconds')) - 1, 'the mark lives as long as a refresh token could');
+    }
+
+    public function testWhatOpensAnAccountIsCounted(): void
+    {
+        $services = new Services();
+        $id = $services->account()->id();
+        $now = $services->clock->now();
+        [$addresses, $passkeys, $factors, $identities, $clients] = [new InMemoryAccountAddressRepository(), new InMemoryPasskeyRepository(), new InMemorySecondFactorRepository(), new InMemoryLinkedIdentityRepository(), new InMemoryClientRepository()];
+        $methods = new SignInMethods($addresses, $passkeys, $factors, $identities, $clients);
+        self::assertSame([], $methods->countOf($id));
+        self::assertSame([], new SignInMethods($addresses)->countOf($id));
+
+        $totp = TotpCredential::enroll($id, 'sealed', $now);
+        $factors->save($totp);
+        self::assertSame([], $methods->countOf($id), 'an application not confirmed opens nothing');
+        $totp->accept(1, $now);
+
+        $factors->save($totp);
+        $factors->save(RecoveryCodeSet::generate($id, ['a', 'b'], $now));
+
+        $passkeys->save(Passkey::register($id, new RegisteredCredential('key', 'cose', 0, str_repeat("\x01", 16), true, true, true), 'Phone', $now));
+        $clients->saveConsent(Consent::grant($id, 'app', ['openid'], $now));
+        self::assertSame(['passkeys' => 1, 'totp' => 1, 'recovery_codes' => 2, 'consents' => 1], $methods->countOf($id));
+    }
+
+    public function testAResetThatProvesTheAddressRemovesWhatWasAddedBefore(): void
+    {
+        $services = new Services();
+        $passkeys = new InMemoryPasskeyRepository();
+        $methods = new SignInMethods(new InMemoryAccountAddressRepository(), $passkeys);
+        $accounts = new Accounts($services->accounts, $services->hasher, $services->rules, $services->journal, $services->clock, methods: $methods);
+        $id = $services->account()->id();
+        $now = $services->clock->now();
+        $stored = static fn (): Account => $services->accounts->get($id) ?? throw new LogicException();
+        $addMethods = static function () use ($services, $passkeys, $stored, $id, $now): void {
+            $account = $stored();
+            $account->verifyPhone('+15145550123', $now);
+
+            $services->accounts->save($account);
+            $passkeys->save(Passkey::register($id, new RegisteredCredential('key', 'cose', 0, str_repeat("\x01", 16), true, true, true), 'Phone', $now));
+        };
+
+        $addMethods();
+        self::assertTrue($accounts->resetPassword($stored(), 'violet staple horse battery correct'));
+        self::assertSame([], $passkeys->forAccount($id));
+        self::assertNull($stored()->phone());
+        self::assertSame([IdentityEventType::UnprovenMethodsRemoved->value, $id, ['passkeys' => 1, 'phone' => 1]], $services->audit->last());
+
+        // Once the address is proven, what the person adds is theirs.
+        $addMethods();
+        self::assertTrue($accounts->resetPassword($stored(), Services::STRONG));
+        self::assertCount(1, $passkeys->forAccount($id));
+        self::assertSame('+15145550123', $stored()->phone());
+        self::assertCount(1, array_keys($services->audit->actions(), IdentityEventType::UnprovenMethodsRemoved->value, true));
     }
 
     public function testAResetLinkSetsItsPasswordOnce(): void

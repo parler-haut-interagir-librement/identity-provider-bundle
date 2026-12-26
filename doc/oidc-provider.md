@@ -252,6 +252,20 @@ A person may act for another account — a parent for a child — when the appli
 questions. `actingFor()` names the accounts the signed-in person acts for in the session; `allows()` says whether one
 account may act for another at a moment. Without such a service, nobody acts for anybody.
 
+A token names who acts, never what they may do: the client opens an ordinary session of the account acted for. So
+`allows()` answers yes only when the person may do there all that the account may. The adapter of
+`phil/delegated-accounts-bundle`, from 0.2, asks for a right of its own, `identity.sign-in`:
+
+- The delegation names `identity.sign-in`, and no context: one limited to a context never signs in elsewhere.
+- That right is withheld by default: grant it with `allowWithheldRights: true`.
+- Without it, the client gets `access_denied`, even when the person may switch to that account on your site.
+- The delegations granted before 0.2, those of guardians included, do not name it: grant again those that must sign in
+  elsewhere.
+- `sign_in_right`, in the configuration of `phil/delegated-accounts-bundle`, gives the right another name.
+
+A `Delegations` service of your own makes the same check: a delegation that only lets someone read invoices must not
+sign them in.
+
 The code is then about the account acted for, and its tokens name the actors in the `act` claim (RFC 8693, section
 4.1) of the access token, of the ID token and of introspection: the account acting for it, and, nested in it, the one
 acting through that actor, each by its `sub` for the client.
@@ -286,7 +300,8 @@ to another service is the case it serves.
   `invalid_request`.
 - The new token is for the resource the client names among its own — `resource`, or `audience`, not both — or for the
   provider; with the scopes of the token, or fewer by `scope`, never `offline_access`. It lives no longer than the token
-  exchanged, in its family and its session: revoking the family, or closing the session, ends both.
+  exchanged, in its family and its session: revoking the family, or closing the session, ends both; revoking the
+  token exchanged ends those that came from it, one after the other.
 - An `actor_token`, with `actor_token_type` of the same type, is the access token of the person who acts: the new token
   names them in `act`, after the chain is checked as a delegation is. A subject token that already names actors takes
   none.
@@ -411,7 +426,10 @@ JWA writes it (for ES256, `r` and `s` of 32 bytes each, not the DER of a signatu
 ## Consent and logout
 
 The consent page names the client and each scope in words; the consent covers the scopes granted, and a request for
-more asks again. The account withdraws it from the page of its sessions, which revokes the client's tokens.
+more asks again. The account withdraws it from the page of its sessions, which revokes the
+client's codes and tokens, those exchanged from them by other clients and those where the account is the one that acts.
+A code or a refresh token is used only while the consent still covers its scopes, for a client that is not first-party:
+one issued or renewed at the moment of the withdrawal is refused.
 
 `/oidc/logout` with an `id_token_hint` issued for the account signed in signs out at once; without one, it asks the
 person to confirm, so that a link cannot sign anyone out. It then goes back to the `post_logout_redirect_uri` the

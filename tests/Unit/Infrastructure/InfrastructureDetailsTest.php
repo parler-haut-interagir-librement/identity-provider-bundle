@@ -16,6 +16,7 @@ use Phil\IdentityProviderBundle\Domain\Security\RecoveryCodes;
 use Phil\IdentityProviderBundle\Domain\WebAuthn\RelyingParty;
 use Phil\IdentityProviderBundle\Infrastructure\Federation\Contract\ExternalProvider;
 use Phil\IdentityProviderBundle\Infrastructure\Federation\ExternalProviders;
+use Phil\IdentityProviderBundle\Infrastructure\Federation\ExternalStart;
 use Phil\IdentityProviderBundle\Infrastructure\Http\Oidc\ClientCredentials;
 use Phil\IdentityProviderBundle\Infrastructure\Mailer\MailerAccountMailer;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryPasskeyRepository;
@@ -150,6 +151,7 @@ final class InfrastructureDetailsTest extends TestCase
         };
         $createdAt = new DateTimeImmutable('2026-11-14 10:00:00');
         $account = Account::register('01JCZ6Q7Y3W0000000000000AA', 'ada@example.com', $createdAt, 'Ada');
+        $account->verifyEmail($createdAt);
 
         $accountMailer = new MailerAccountMailer($mailer, $mailer, $translator, 'accounts@example.com', 'Example');
         $accountMailer->sendRiskySignIn($account, AccountSession::open('s', $account->id(), 'Safari on iOS', [], true, $createdAt));
@@ -209,9 +211,15 @@ final class InfrastructureDetailsTest extends TestCase
             }
 
             #[Override]
-            public function start(Request $request, string $callbackUrl): Response
+            public function start(Request $request, string $callbackUrl): ExternalStart
             {
-                return new Response();
+                return new ExternalStart(new Response(), 'state');
+            }
+
+            #[Override]
+            public function state(Request $request): ?string
+            {
+                return null;
             }
 
             #[Override]

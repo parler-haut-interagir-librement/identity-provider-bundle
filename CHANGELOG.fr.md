@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=03047c82538b4222f44aa3b04bbb4095ff935ac1c82fe2e1e51b5dd0923c8145 -->
+<!-- phil-dev source-sha256=f69038d61f93f1b514cf2641d17c8b4a0c2100a876ee70adc7cfd5caa2a91306 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,100 @@
 Tous les changements notables de `phil/identity-provider-bundle` seront consignés dans ce fichier.
 
 Les mises à jour devraient suivre les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.9.0-alpha - 2026-12-26
+
+### Ajouté
+
+- `phil:identity-provider:seal-signing-keys`, avec la source `database` : chiffre sous `secrets.kms_key` les clés de
+  signature qu'une version antérieure gardait en clair. À lancer une fois après la mise à jour.
+- `GET /account/identities/link/{provider}`, la page qui demande de confirmer la liaison d'une identité fédérée, où la
+  personne revient après une preuve récente ; la page des identités liées y mène.
+- La recette Flex dans `recipe/0.9` : celle de la 0.3 sans `secrets.allow_plaintext_secrets`, qui arrêtait
+  l'environnement de test. Un site installé avec une recette d'avant retire lui-même la ligne : voir la
+  [mise à niveau](doc/fr/installation.md#mise-à-niveau-depuis-08).
+- `SignInMethods`, qui retire ensemble les clés d'accès, les seconds facteurs, les identités liées, les autres adresses
+  et les consentements d'un compte, et l'événement `identity.account.unproven_methods_removed`. `countOf()` les compte.
+- `totp.lockout`, l'attente après des codes faux à la deuxième étape, avec `CodeAttempts`, le courriel `codes_locked` et
+  les événements `identity.second_factor.failed` et `identity.second_factor.locked`.
+- `AccountUser::getSessionGeneration()`, sur laquelle le pare-feu signe ses cookies « se souvenir de moi » : voir
+  [Se souvenir de moi](doc/fr/sessions.md#se-souvenir-de-moi).
+- `Oidc\GrantRevocation`, qui révoque ce qu'un compte a accordé, à un client ou à tous.
+
+### Modifié
+
+- **Rupture.** `ExternalProvider::start()` rend un `ExternalStart`, la réponse et le `state` qu'elle porte, et le port
+  gagne `state()`, celui que le retour rapporte ; `LinkIntents::remember()` et `take()` le prennent.
+- **Rupture.** `secrets.allow_plaintext_secrets` et `PlainSecretCipher` disparaissent. `SecretCipher` n'est enregistré
+  qu'avec `secrets.kms_key`, et `SigningKeys` qu'avec la source `database`. Avec la source `file` ou `service`, le
+  module `oidc` démarre sans `secrets.kms_key`.
+- **Rupture.** Les liens qui confirment un changement d'adresse envoyés avant la mise à niveau cessent de fonctionner :
+  la personne redemande le changement.
+- **Rupture.** Une réinitialisation du mot de passe qui vérifie l'adresse pour la première fois retire les clés d'accès,
+  l'application d'authentification, les codes de récupération, les identités liées, le numéro de téléphone, les autres
+  adresses et les consentements ajoutés avant ; la page le dit. Un compte dont l'adresse était déjà vérifiée les garde,
+  et la page les liste.
+- **Rupture.** `AccountMailer` gagne `sendEmailChangeRequested()` et `sendCodesLocked()` ; `GrantRepository` gagne
+  `exchangedFor()`, `isTokenRevoked()` et `grantedBy()` ; `AccountSessionRepository::purge()` garde les sessions fermées
+  depuis la date donnée. `OneTimeCodeAuthenticator` prend `CodeAttempts` en troisième.
+- **Rupture.** Le compte gagne `failed_codes`, `codes_locked_until` et `session_generation`, et le jeton `parent_id` :
+  une migration à lancer, voir la [mise à niveau](doc/fr/installation.md#mise-à-niveau-depuis-08).
+- **Rupture.** `Authorization::issueCode()` répond `access_denied` pour un compte qui a une application
+  d'authentification et dont la session n'a prouvé aucun second facteur.
+- Un nom qui contient un caractère de contrôle ou un saut de ligne est refusé avec `name.invalid`.
+- Les dépendances de développement acceptent `phil/rate-limit-bundle` 0.4, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.3.3.
+- Accepte `phil/rate-limit` 0.2, la version mineure qu'ouvre sa branche principale, ainsi que 0.1.3.
+- Accepte `phil/safe-http` 0.6, la version mineure qu'ouvre sa branche principale, ainsi que 0.5.1.
+- Les dépendances de développement acceptent `phil/privacy-bundle` 0.7, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.6.
+- Les dépendances de développement nomment `phil/bench`, qui exécute les bancs d'essai.
+
+### Corrigé
+
+- La purge retirait une session dès sa fermeture, si bien que son appareil paraissait nouveau, et risqué, à la connexion
+  suivante.
+
+- `audit: auto` et `activity.log: auto` trouvent `phil/audit-bundle` quel que soit l'ordre d'enregistrement des deux
+  bundles : aucun événement des comptes n'atteignait sa piste, et la page `/account/activity` restait éteinte. Les deux
+  s'allument avec la mise à niveau là où ce bundle a un `serializer` : voir
+  [Mise à niveau depuis 0.8](doc/installation.md#mise-à-niveau-depuis-08).
+
+### Sécurité
+
+- Exige `phil/passwords` 0.4.2-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus acceptées.
+- Les codes faux de la deuxième étape sont comptés sur le compte : ils l'étaient sur la session, si bien que qui
+  connaissait le mot de passe pouvait deviner sans fin en se reconnectant tous les quatre codes.
+- Un cookie « se souvenir de moi » ou HTTP Basic ouvrait la page demandée, et le fournisseur OpenID Connect avec elle,
+  sans la deuxième étape d'un compte qui a une application d'authentification.
+- Une session fermée depuis un autre appareil revenait par son cookie « se souvenir de moi ». Le cookie est effacé, et sa
+  copie refusée quand le pare-feu le signe sur `sessionGeneration`.
+- Un consentement retiré laissait ses codes utilisables, une actualisation en cours gardait ses jetons, et les jetons
+  échangés par un autre client, ou ceux où le compte est celui qui agit, restaient actifs.
+- Un jeton échangé d'un autre est révoqué avec lui, et aucun n'est donné pour un jeton révoqué entre-temps.
+- Un lien de connexion envoyé à l'ancienne adresse ne connecte plus après un changement d'adresse.
+- Les courriels ne saluent par le nom qu'à l'adresse vérifiée du compte : une inscription pouvait envoyer un texte choisi
+  par son auteur, lien compris, à l'adresse de n'importe qui.
+- L'adresse actuelle est avertie dès qu'un changement d'adresse est demandé, et de nouveau une fois fait.
+- Une réinitialisation du mot de passe révoque aussi les jetons liés à aucune session.
+
+- Refuse `spomky-labs/pki-framework` avant la 1.6.5, que `web-token/jwt-library` installe : les versions antérieures
+  ont des avis de sécurité, le dernier `GHSA-p4fv-3wh4-fgcj` du 2026-12-23, par lequel une chaîne de certificats coûte
+  des secondes de processeur.
+- Un nouveau mot de passe, changé, réinitialisé ou retiré, abandonne le changement d'adresse en attente et met fin à son
+  lien. Quelqu'un qui avait inscrit l'adresse d'une autre personne, ou volé le mot de passe, pouvait garder ce lien, le
+  suivre après que la personne avait réinitialisé le mot de passe, et reprendre le compte.
+- Une réinitialisation du mot de passe qui prouve l'adresse pour la première fois retire les autres moyens de connexion
+  que quelqu'un d'autre avait pu ajouter avant : sa clé d'accès ouvrait encore le compte, et la personne ne pouvait pas
+  la retirer.
+- Une identité fédérée n'est liée que par la réponse du départ que la personne a confirmé, reconnue à son `state` : quand
+  elle avait laissé une liaison en plan chez le fournisseur, une page d'un autre site pouvait, dix minutes durant, la
+  renvoyer avec une identité à lui, qui était liée à son compte et pouvait ensuite s'y connecter (audit P-2).
+- Les clés privées de signature de la base de données sont toujours chiffrées, comme les secrets TOTP : le module `oidc`
+  refuse de démarrer sans `secrets.kms_key`, et une clé en clair ne signe rien, puisque quiconque pourrait écrire sa
+  ligne la choisirait. Voir [la mise à niveau](doc/fr/installation.md#mise-à-niveau-depuis-08).
+- Refuse `phil/audit-bundle` avant la 0.4.2-alpha, sa dernière version de sécurité, quand il est installé ; les
+  versions antérieures ne sont plus acceptées.
 
 ## 0.8.1-alpha - 2026-12-22
 

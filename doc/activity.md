@@ -18,9 +18,9 @@ its owner: it asks for a recent proof, as the sensitive actions do ([step-up.md]
 
 | Group | Events |
 |---|---|
-| Sign-in (`sign_in`) | `identity.session.opened`, `identity.session.closed`, `identity.sign_in.failed`, `identity.account.locked`, `identity.sign_in.risky`, `identity.recovery_codes.used`, `identity.login_link.sent`, `identity.oidc.token_reuse` |
+| Sign-in (`sign_in`) | `identity.session.opened`, `identity.session.closed`, `identity.sign_in.failed`, `identity.account.locked`, `identity.sign_in.risky`, `identity.recovery_codes.used`, `identity.second_factor.failed`, `identity.second_factor.locked`, `identity.login_link.sent`, `identity.oidc.token_reuse` |
 | Device or method (`device`) | `identity.passkey.added`, `identity.passkey.removed`, `identity.totp.enabled`, `identity.totp.disabled`, `identity.phone.verified`, `identity.phone.removed`, `identity.external.linked`, `identity.external.unlinked` |
-| Sensitive change (`change`) | `identity.account.registered`, `identity.account.registration_for_known_email`, `identity.account.email_change_requested`, `identity.account.email_changed`, `identity.account.state_changed`, `identity.address.set`, `identity.address.removed`, `identity.links.revoked`, `identity.password.changed`, `identity.password.reset_requested`, `identity.password.reset`, `identity.recovery_codes.generated`, `identity.consent.granted`, `identity.consent.withdrawn` |
+| Sensitive change (`change`) | `identity.account.registered`, `identity.account.registration_for_known_email`, `identity.account.email_change_requested`, `identity.account.email_changed`, `identity.account.state_changed`, `identity.account.unproven_methods_removed`, `identity.address.set`, `identity.address.removed`, `identity.links.revoked`, `identity.password.changed`, `identity.password.reset_requested`, `identity.password.reset`, `identity.recovery_codes.generated`, `identity.consent.granted`, `identity.consent.withdrawn` |
 
 The page leaves out the events without an account (clients registered, keys rotated), the routine ones of the
 provider (tokens issued at each refresh, tokens revoked by a client), those that follow from another one shown (an
@@ -42,8 +42,8 @@ alone.
 ## Where it reads
 
 With `activity.log: auto`, the default, the page is on when the events are written to `phil/audit-bundle`: `audit` on
-`auto` and the bundle's `AuditTrail` and `AuditLog` registered before this bundle loads. `AuditBundleActivityLog`
-then reads the rows of the segment `identity` whose actor is the account, through `AuditLog`, which holds every read
+`auto`, and that bundle registered, before or after this one, with its `serializer` set: without a serializer it has no
+trail, nothing is recorded and the page stays off, which the log of the container's compiler says. `AuditBundleActivityLog` then reads the rows of the segment `identity` whose actor is the account, through `AuditLog`, which holds every read
 to the current tenant.
 
 ```yaml

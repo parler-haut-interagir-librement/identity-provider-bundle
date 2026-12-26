@@ -13,6 +13,7 @@ use Phil\IdentityProviderBundle\Application\Contract\AfterResponse;
 use Phil\IdentityProviderBundle\Application\Event\IdentityEventType;
 use Phil\IdentityProviderBundle\Application\Exception\Refused;
 use Phil\IdentityProviderBundle\Application\Identifier\UlidAccountIdGenerator;
+use Phil\IdentityProviderBundle\Application\Oidc\GrantRevocation;
 use Phil\IdentityProviderBundle\Domain\Account\AccountState;
 use Phil\IdentityProviderBundle\Domain\Contract\AccountRepository;
 use Phil\IdentityProviderBundle\Domain\Model\Account\Account;
@@ -38,7 +39,9 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  *
  * Only an active account signs in: a change of state away from `active` closes its sessions.
  *
- * A new password closes the account's other sessions and the tokens issued in them; a reset closes them all. A reset
+ * A new password drops the change of address that waits, and closes the account's other sessions and the tokens issued
+ * in them; a reset closes them all, and revokes every token, those issued in no session included. A reset that proves the address for the first time also removes what `SignInMethods`
+ * names and the phone number, since someone else may have registered the address and added them. A reset
  * link is used once: its password is set only while the account still has the password the link was signed over,
  * read again under a lock of its row. Failed sign-ins are counted the same way, so that two at once count twice.
  */
@@ -55,6 +58,8 @@ final readonly class Accounts
         private AccountIdGenerator $ids = new UlidAccountIdGenerator(),
         private AddressCanonicalizer $canonicalizer = new EmailCanonicalizer(),
         private ?AfterResponse $afterResponse = null,
+        private ?SignInMethods $methods = null,
+        private ?GrantRevocation $grants = null,
     ) {
     }
 
@@ -195,14 +200,14 @@ final readonly class Accounts
     }
 
     /**
-     * @throws Refused when the name is longer than 100 characters
+     * @throws Refused when the name is longer than 100 characters, or holds a control character or a line break
      */
     public function rename(Account $account, ?string $displayName): void
     {
         try {
             $account->rename($displayName);
         } catch (InvalidValue) {
-            throw Refused::because('name.too_long');
+            throw $this->nameRefused($displayName);
         }
 
         $this->accounts->save($account);
@@ -233,7 +238,8 @@ final readonly class Accounts
     /**
      * Sets the password a reset link asked for, and verifies the address the link reached, once: only while the stored
      * account still has the address and the password the link was signed over — those of the account given. Every
-     * session of the account is closed.
+     * session of the account is closed. When the address was not verified yet, every other way to sign in is removed in
+     * the same transaction.
      *
      * @return bool false when another use of the link, or another change of the password, came first
      *
@@ -250,8 +256,10 @@ final readonly class Accounts
         $signedAt = $account->passwordChangedAt()?->format('U.u');
         $hash = $this->hasher->hashPassword(new AccountUser($account), $new);
         $now = $this->clock->now();
-        $verifies = !$account->isEmailVerified();
-        $applied = $this->accounts->apply($account, static function (Account $stored) use ($signedEmail, $signedHash, $signedAt, $hash, $now): bool {
+        $methods = $this->methods;
+        $verifies = false;
+        $removed = [];
+        $applied = $this->accounts->apply($account, static function (Account $stored) use ($signedEmail, $signedHash, $signedAt, $hash, $now, $methods, &$verifies, &$removed): bool {
             if ($stored->email() !== $signedEmail || $stored->passwordHash() !== $signedHash || $stored->passwordChangedAt()?->format('U.u') !== $signedAt) {
                 return false;
             }
@@ -259,6 +267,14 @@ final readonly class Accounts
             $stored->changePassword($hash, $now);
 
             if (!$stored->isEmailVerified()) {
+                $verifies = true;
+                $removed = $methods?->removeAll($stored->id()) ?? [];
+
+                if (null !== $stored->phone()) {
+                    $stored->removePhone();
+                    $removed['phone'] = 1;
+                }
+
                 $stored->verifyEmail($now);
             }
 
@@ -275,7 +291,13 @@ final readonly class Accounts
             $this->journal->record(IdentityEventType::EmailVerified, $account->id());
         }
 
+        if ([] !== $removed) {
+            $this->journal->record(IdentityEventType::UnprovenMethodsRemoved, $account->id(), $removed);
+        }
+
         $this->sessions?->closeAll($account);
+        // Those issued in no session as well, which closing the sessions leaves.
+        $this->grants?->revokeAll($account->id(), $now);
 
         return true;
     }
@@ -353,6 +375,11 @@ final readonly class Accounts
         $this->accounts->save($account);
     }
 
+    private function nameRefused(?string $displayName): Refused
+    {
+        return Refused::because(mb_strlen(trim((string) $displayName)) > Account::NAME_MAX_LENGTH ? 'name.too_long' : 'name.invalid');
+    }
+
     /**
      * The address of a registration in its normalized form, once the address, the password and the name are in shape.
      *
@@ -373,7 +400,7 @@ final readonly class Accounts
         try {
             Account::normalizeName($displayName);
         } catch (InvalidValue) {
-            throw Refused::because('name.too_long');
+            throw $this->nameRefused($displayName);
         }
 
         return $normalized;

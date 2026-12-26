@@ -60,11 +60,10 @@ phil_identity_provider:
 | `default_target` | `/` | Where a sign-in by the bundle's authenticators goes when nothing asked for a page. |
 | `open_routes` | `[]` | Routes reachable before the second step of a sign-in, by their exact names, such as the logout route; in development, `_wdt` and `_profiler` if the toolbar should show. Beside them, only the challenge, the code it posts and the sign-in with a passkey are open. |
 | `mailer.from` | `null` | The sender of the emails; without it, nothing is sent and the events still are. |
-| `audit` | `auto` | `auto` writes to `phil/audit-bundle` when it is installed, `none` nowhere, or the id of an `AuditRecorder`. |
+| `audit` | `auto` | `auto` writes to `phil/audit-bundle` when it is registered with a `serializer`, `none` nowhere, or the id of an `AuditRecorder`. |
 | `activity.log` | `auto` | Where the [recent activity](activity.md) page reads: `auto` reads `phil/audit-bundle` when the events are written there, `none` turns the page off, or the id of an `ActivityLog`. |
 | `activity.days`, `activity.limit` | `90`, `50` | How far back the page reads, 1 to 3660 days, and the most events it shows, 1 to 500. |
-| `secrets.kms_key` | `null` | The key of the KeyManagement component that encrypts TOTP secrets and private signing keys. With the module `totp`, null is refused; with `oidc`, unless `secrets.allow_plaintext_secrets` is true. A key without `symfony/key-management` is refused. |
-| `secrets.allow_plaintext_secrets` | `false` | Whether the private signing keys may be kept in clear when no key is set, as in tests; the access controls of the database are then their only protection. TOTP secrets are always encrypted. |
+| `secrets.kms_key` | `null` | The key of the KeyManagement component that encrypts TOTP secrets and private signing keys. With the module `totp`, null is refused; with `oidc` too, unless the signing keys come from files or from a service (`oidc.signing_keys.source`). A key without `symfony/key-management` is refused. |
 | `secrets.encrypter`, `secrets.decrypter` | `key_management.encrypter`, `key_management.decrypter` | The services of the KeyManagement component. |
 
 ## Modules
@@ -123,6 +122,9 @@ phil_identity_provider:
 | `passkeys.attestation.backup` | `allowed` | Whether a passkey that may be synced to other devices is `allowed`, `required` or `forbidden`. |
 | `totp.issuer` | `null` | The issuer the authenticator application shows; the site name when null. |
 | `totp.window` | `1` | The periods of 30 seconds accepted before and after the current one, 0 to 10. |
+| `totp.lockout.threshold` | `10` | The wrong codes in a row on an account, whatever the session or the network, before the first wait. |
+| `totp.lockout.base` | `60` | The seconds of the first wait, doubled at each further wrong code. |
+| `totp.lockout.max` | `3600` | The longest wait, in seconds. |
 | `sms.sender` | `null` | Service id of an `SmsSender`; a texter on the SMS transports of the Notifier component, without a bus, when null. |
 | `sms.from` | `''` | The sender of the text messages, when the transport allows one. |
 | `sms.message` | `Your code: {code}` | The text, `{code}` replaced by the code. |

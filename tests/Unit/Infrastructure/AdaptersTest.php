@@ -16,7 +16,6 @@ use Phil\IdentityProviderBundle\Infrastructure\Mailer\MailerAccountMailer;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryAccountRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Notifier\NotifierSmsSender;
 use Phil\IdentityProviderBundle\Infrastructure\Secret\KeyManagementSecretCipher;
-use Phil\IdentityProviderBundle\Infrastructure\Secret\PlainSecretCipher;
 use Phil\IdentityProviderBundle\Infrastructure\Security\AccountUserChecker;
 use Phil\IdentityProviderBundle\Infrastructure\Security\AccountUserProvider;
 use Phil\IdentityProviderBundle\Infrastructure\Security\DeviceName;
@@ -48,7 +47,6 @@ use Throwable;
 
 #[CoversClass(DeviceName::class)]
 #[CoversClass(Proofs::class)]
-#[CoversClass(PlainSecretCipher::class)]
 #[CoversClass(KeyManagementSecretCipher::class)]
 #[CoversClass(NotifierSmsSender::class)]
 #[CoversClass(MailerAccountMailer::class)]
@@ -99,12 +97,8 @@ final class AdaptersTest extends TestCase
         self::assertFalse(Proofs::provenSince(null, ['pwd'], 0));
     }
 
-    public function testThePlainCipherAndTheKeyManagementCipher(): void
+    public function testTheKeyManagementCipher(): void
     {
-        $plain = new PlainSecretCipher();
-        self::assertSame('plain.secret', $plain->seal('secret', 'ctx'));
-        self::assertSame('secret', $plain->open('plain.secret', 'other'));
-
         $kms = new SodiumKms(new InMemoryKeyLoader(['key' => sodium_crypto_aead_xchacha20poly1305_ietf_keygen()]));
         $cipher = new KeyManagementSecretCipher($kms, $kms, 'key');
         $sealed = $cipher->seal('secret', 'totp:a');
@@ -113,11 +107,11 @@ final class AdaptersTest extends TestCase
         self::assertStringNotContainsString('secret', $sealed);
         self::assertSame('secret', $cipher->open($sealed, 'totp:a'));
         self::assertSame('kept', $cipher->open('plain.kept', 'totp:a'));
-        self::assertSame([false, false, true, false], [$plain->isEncrypted('plain.secret'), $plain->isEncrypted($sealed), $cipher->isEncrypted($sealed), $cipher->isEncrypted('plain.kept')]);
+        self::assertSame([true, false], [$cipher->isEncrypted($sealed), $cipher->isEncrypted('plain.kept')]);
 
-        foreach ([[$plain, $sealed], [$cipher, 'kms.one-part'], [$cipher, 'other.a.b']] as [$opener, $value]) {
+        foreach (['kms.one-part', 'other.a.b'] as $value) {
             try {
-                $opener->open($value, 'totp:a');
+                $cipher->open($value, 'totp:a');
                 self::fail('Opened.');
             } catch (MalformedInput $malformedInput) {
                 self::assertNotSame('', $malformedInput->getMessage());
@@ -174,18 +168,24 @@ final class AdaptersTest extends TestCase
         $account = Account::register(self::ID, 'ada@example.com', new DateTimeImmutable('2026-11-14 10:00:00'), 'Ada');
         $accountMailer = new MailerAccountMailer($mailer, $mailer, new IdentityTranslator(), 'accounts@example.com', 'Example');
         $accountMailer->sendVerification($account, 'https://x/verify');
+
+        $account->verifyEmail(new DateTimeImmutable('2026-11-14 10:00:00'));
         $accountMailer->sendPasswordReset($account, 'https://x/reset');
         $accountMailer->sendLoginLink($account, 'https://x/login');
         $accountMailer->sendRiskySignIn($account, AccountSession::open('s', self::ID, 'Safari on iOS', [], true, new DateTimeImmutable('2026-11-14 10:00:00')));
+        $accountMailer->sendEmailChangeRequested($account);
+        $accountMailer->sendCodesLocked($account);
 
         $expected = [
             ['email.verify_email.subject', '@PhilIdentityProvider/email/verify_email.html.twig', ['url' => 'https://x/verify']],
             ['email.reset_password.subject', '@PhilIdentityProvider/email/reset_password.html.twig', ['url' => 'https://x/reset']],
             ['email.login_link.subject', '@PhilIdentityProvider/email/login_link.html.twig', ['url' => 'https://x/login']],
             ['email.risky_sign_in.subject', '@PhilIdentityProvider/email/risky_sign_in.html.twig', ['device' => 'Safari on iOS']],
+            ['email.email_change_requested.subject', '@PhilIdentityProvider/email/email_change_requested.html.twig', []],
+            ['email.codes_locked.subject', '@PhilIdentityProvider/email/codes_locked.html.twig', []],
         ];
 
-        self::assertCount(4, $mailer->sent);
+        self::assertCount(6, $mailer->sent);
 
         foreach ($expected as $position => [$subject, $template, $context]) {
             $email = $mailer->sent[$position];
@@ -199,7 +199,7 @@ final class AdaptersTest extends TestCase
             self::assertSame($email, $mailer->rendered[$position] ?? null);
             self::assertSame('accounts@example.com', $email->getFrom()[0]->getAddress());
             self::assertSame('ada@example.com', $email->getTo()[0]->getAddress());
-            self::assertSame(['site' => 'Example', 'name' => 'Ada'], array_intersect_key($email->getContext(), ['site' => 1, 'name' => 1]));
+            self::assertSame(['site' => 'Example', 'name' => 0 === $position ? null : 'Ada'], array_intersect_key($email->getContext(), ['site' => 1, 'name' => 1]));
 
             foreach ($context as $key => $value) {
                 self::assertSame($value, $email->getContext()[$key] ?? null);
@@ -234,7 +234,7 @@ final class AdaptersTest extends TestCase
             self::assertSame('@PhilIdentityProvider/email/'.$template.'.html.twig', $email->getHtmlTemplate());
             self::assertSame('@PhilIdentityProvider/email/'.$template.'.txt.twig', $email->getTextTemplate());
             self::assertSame([$to], array_map(static fn (Address $address): string => $address->getAddress(), $email->getTo()));
-            self::assertSame($context + ['site' => 'Example', 'name' => 'Ada'], $email->getContext());
+            self::assertSame($context + ['site' => 'Example', 'name' => null], $email->getContext());
         }
     }
 

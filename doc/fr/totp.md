@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a93656f9b84baa7603a1b4952ba7984f200358caeccf2b2c5699d5b033545599 -->
+<!-- phil-dev source-sha256=68d684c706af7753fabf9b0bd9457be1b47b176f35d7027bc38332c2347e0632 -->
 # Application d'authentification et codes de récupération
 
 ## L'application d'authentification
@@ -9,7 +9,7 @@ unique fondés sur le temps (RFC 6238) : HMAC-SHA-1 du nombre de périodes de 30
 `/account/two-factor`, après une preuve récente, génère un secret de 160 bits et montre son adresse `otpauth://` — le
 lien qu'ouvre une application du même appareil, le contenu d'un code QR — ainsi que le secret en base32 pour le saisir à
 la main. Le secret est toujours chiffré par le composant KeyManagement sous `secrets.kms_key`, le compte lié à lui comme
-donnée authentifiée additionnelle : le module refuse de démarrer sans la clé, `secrets.allow_plaintext_secrets` ou non.
+donnée authentifiée additionnelle : le module refuse de démarrer sans la clé.
 Il ne compte pour rien tant qu'un premier code ne l'a pas confirmé. Un code est accepté dans les `totp.window` périodes
 avant et après la période courante, et une seule fois : le compteur qu'il a trouvé est conservé, et le même code, ou un
 plus ancien, ne se vérifie plus jamais. Chaque compteur de la fenêtre est calculé, de sorte que le temps pris ne dit
@@ -57,5 +57,16 @@ détient déjà, et envoie la personne là où elle allait. Seules les routes no
 défi, le code qu'il envoie, la connexion par clé d'accès et celles de `open_routes` comme la route de déconnexion —, de
 sorte que la personne peut se déconnecter ; aucun préfixe n'ouvre une route, pas même le trait de soulignement de celles
 du profileur, qu'une application inscrit dans `open_routes` en développement si elle veut la barre d'outils.
+
+Une requête qui connecte d'elle-même, par un cookie « se souvenir de moi » ou par HTTP Basic, est envoyée au défi
+aussitôt, avant la page demandée. HTTP Basic sans session ne passe jamais la deuxième étape : gardez-le pour les comptes
+sans application.
+
+Les codes faux sont comptés sur le compte, quels que soient la session et le réseau, et le mot de passe n'efface pas le
+compte. À partir de `totp.lockout.threshold` de suite, 10 par défaut, aucun code de l'application ni code de
+récupération n'est lu pendant `totp.lockout.base` secondes, une minute, une attente qui double à chaque nouveau code
+faux jusqu'à `totp.lockout.max`, une heure. La première attente envoie un courriel, `AccountMailer::sendCodesLocked()` :
+quelqu'un qui connaît le mot de passe essaie. Un code juste efface le compte ; une clé d'accès connecte pendant ce
+temps. `identity.second_factor.failed` et `identity.second_factor.locked` sont journalisés.
 
 Le `login_throttling` du pare-feu s'applique à `OneTimeCodeAuthenticator` comme à n'importe quel authentificateur.

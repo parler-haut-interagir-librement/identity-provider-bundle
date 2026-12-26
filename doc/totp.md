@@ -8,7 +8,7 @@ The module `totp` lets an account add an authenticator application, which comput
 `/account/two-factor`, after a recent proof, generates a secret of 160 bits and shows its `otpauth://` address — the
 link an application on the same device opens, the content of a QR code — and the secret in base32 for typing by hand.
 The secret is always encrypted by the KeyManagement component under `secrets.kms_key`, the account bound to it as
-additional authenticated data: the module refuses to start without the key, `secrets.allow_plaintext_secrets` or not. It
+additional authenticated data: the module refuses to start without the key. It
 counts for nothing until a first code confirms it. A code is accepted within `totp.window` periods before and after the
 current one, and once: the counter it matched is kept, and the same code, or an older one, never verifies again. Every
 counter of the window is computed, so that the time taken says nothing of which one matched. The counter is read again,
@@ -53,5 +53,16 @@ which Symfony Security 8.2 adds to the proofs the token already holds, and sends
 routes named exactly stay reachable — the challenge, the code it posts, the sign-in with a passkey, and those of
 `open_routes` such as the logout route —, so that the person can sign out; no prefix opens a route, not even the
 underscore of the profiler's, which an application lists in `open_routes` in development if it wants the toolbar.
+
+A request that signs in on its own, by a remember-me cookie or by HTTP Basic, is sent to the challenge at once, before
+the page it asked for. HTTP Basic without a session never gets past the second step: keep it for accounts without an
+application.
+
+Wrong codes are counted on the account, whatever the session or the network, and the password does not clear the count.
+From `totp.lockout.threshold` in a row, 10 by default, no code of the application nor recovery code is read for
+`totp.lockout.base` seconds, a minute, a wait that doubles at each further wrong code up to `totp.lockout.max`, an hour.
+The first wait sends an email, `AccountMailer::sendCodesLocked()`: someone who knows the password is trying. A right
+code clears the count; a passkey signs in meanwhile. `identity.second_factor.failed` and `identity.second_factor.locked`
+are journaled.
 
 The firewall's `login_throttling` applies to `OneTimeCodeAuthenticator` like to any authenticator.

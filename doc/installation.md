@@ -14,8 +14,7 @@ Doctrine ORM 3.7 or later and `web-token/jwt-library` 4.2 or later; the Rate Lim
 registrations and, with `login_limiter`, the sign-ins per identifier. The Mailer component sends its emails, the
 Notifier component its text messages, the KeyManagement component encrypts its secrets, StimulusBundle serves its passkey controller, and Symfony UX Twig Component with the recipes of the kit draws its
 pages: each is optional. The modules `totp` and `oidc` keep secrets, and refuse to start without `secrets.kms_key`:
-the TOTP secrets are always encrypted, and only the signing keys may stay in clear, with
-`secrets.allow_plaintext_secrets: true`.
+neither the TOTP secrets nor the signing keys of the database are ever kept in clear.
 
 ## The bundle
 
@@ -26,6 +25,39 @@ Phil\IdentityProviderBundle\PhilIdentityProviderBundle::class => ['all' => true]
 
 The bundle maps the tables of the modules turned on for Doctrine and prepends the password hasher of its users:
 Argon2id (`sodium`). Generate the migration of the tables with `bin/console doctrine:migrations:diff`.
+
+## Upgrading from 0.8
+
+- With `phil/audit-bundle` registered and its `serializer` set, `audit: auto` now writes the events of the accounts to
+  its trail, in the segment `identity`, and the page `/account/activity` turns on: neither did before. Create the table
+  of the trail before the upgrade: without it, a sign-in fails when its event is written. The events that happened
+  earlier are not in the trail. To keep things as they were, set `audit: none`; to keep the trail without the page,
+  `activity.log: none`.
+- `secrets.allow_plaintext_secrets` is gone: remove it — the recipes before 0.9 wrote it under `when@test` in
+  `config/packages/phil_identity_provider.yaml`, and the test environment does not start with it —, and set `secrets.kms_key` (see [the key](totp.md)), in the test
+  environment too when it turns on `totp` or `oidc`. Then run `bin/console phil:identity-provider:seal-signing-keys` once,
+  right after the upgrade: a signing key kept in clear signs nothing until then. A key that was in clear is in the
+  backups of the database too: renew it, with `phil:identity-provider:rotate-keys --now`.
+- `ExternalProvider::start()` returns an `ExternalStart`, the answer and its `state`, and `state()` reads the one the
+  callback brings back: a provider of your own adds both. With a template of your own for `external/identities`, link to
+  the route `phil_identity_provider_external_link_confirm`.
+- The links that confirm a change of address sent before the upgrade stop working: the person asks for the change again.
+- A reset that verifies the address for the first time removes the passkeys, second factors, linked identities, phone
+  number, other addresses and consents added before. With a template of your own for `account/reset_done`, show
+  `reset.first_proof` when `first_proof` is true, and the counts of `remaining`, the ways in that an account already
+  verified keeps. An `Accounts` you build yourself takes `SignInMethods`, then `Oidc\GrantRevocation`.
+- `phil_identity_account` gains `failed_codes`, `codes_locked_until` and `session_generation`, and `phil_identity_token`
+  gains `parent_id`, with its index: run `bin/console doctrine:migrations:diff` and migrate. No row changes.
+- `AccountMailer` gains `sendEmailChangeRequested()`, the notice sent to the current address as soon as a change is asked,
+  and `sendCodesLocked()`; with templates of your own, add `email/email_change_requested` and `email/codes_locked`. `name`
+  is null in every message to an address not verified as the account's.
+- `GrantRepository` gains `exchangedFor()`, `isTokenRevoked()` and `grantedBy()`, and
+  `AccountSessionRepository::purge()` keeps the sessions closed since the date: a store of your own follows.
+- With `remember_me` or `http_basic` in the firewall, an account with an authenticator application is now sent to the
+  second step on the first request too. With `remember_me`, set its `signature_properties` to
+  `[password, sessionGeneration]` (see [remember-me](sessions.md#remember-me)).
+- A code or a refresh token of a client that is not first-party is refused once the account no longer consents to its
+  scopes. An application that saves codes itself records the consent as well.
 
 ## Upgrading from 0.5
 
@@ -155,7 +187,7 @@ security:
                 enable_csrf: true
             login_link:                       # the module login_link
                 check_route: phil_identity_provider_login_link_check
-                signature_properties: [userIdentifier, passwordChangedAt]
+                signature_properties: [userIdentifier, email, passwordChangedAt]
                 lifetime: 600
                 max_uses: 1
                 check_post_only: true         # set by the bundle whatever is written here

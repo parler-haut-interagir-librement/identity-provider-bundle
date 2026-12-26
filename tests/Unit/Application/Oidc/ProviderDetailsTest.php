@@ -16,14 +16,15 @@ use Phil\IdentityProviderBundle\Domain\Encoding\Base64Url;
 use Phil\IdentityProviderBundle\Domain\Jose\SigningAlgorithm;
 use Phil\IdentityProviderBundle\Domain\Model\Account\Account;
 use Phil\IdentityProviderBundle\Domain\Model\Oidc\Client;
+use Phil\IdentityProviderBundle\Domain\Model\Oidc\Consent;
 use Phil\IdentityProviderBundle\Domain\Model\Oidc\IssuedToken;
 use Phil\IdentityProviderBundle\Domain\Oidc\Pkce;
 use Phil\IdentityProviderBundle\Domain\Oidc\TokenKind;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryClientRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemoryGrantRepository;
 use Phil\IdentityProviderBundle\Infrastructure\Memory\InMemorySigningKeyRepository;
-use Phil\IdentityProviderBundle\Infrastructure\Secret\PlainSecretCipher;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Query;
+use Phil\IdentityProviderBundle\Tests\Unit\Fixture\RecordingCipher;
 use Phil\IdentityProviderBundle\Tests\Unit\Fixture\Services;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -62,7 +63,7 @@ final class ProviderDetailsTest extends TestCase
         $this->clients = new InMemoryClientRepository();
         $this->grants = new InMemoryGrantRepository();
         $this->settings = new ProviderSettings(self::ISSUER, SigningAlgorithm::ES256);
-        $this->keys = new SigningKeys(new InMemorySigningKeyRepository(), new PlainSecretCipher(), $this->settings, $this->services->clock, new LockFactory(new InMemoryStore()), $this->services->journal);
+        $this->keys = new SigningKeys(new InMemorySigningKeyRepository(), new RecordingCipher(), $this->settings, $this->services->clock, new LockFactory(new InMemoryStore()), $this->services->journal);
         $this->account = $this->services->account();
         [$this->client] = new ClientRegistry($this->clients, $this->services->clock, $this->settings, $this->services->journal)->register('app', 'App', ['https://app.example/cb'], [], ['email', 'offline_access']);
     }
@@ -135,6 +136,8 @@ final class ProviderDetailsTest extends TestCase
         $now = $this->services->clock->now();
         $this->grants->saveToken(IssuedToken::issue(IssuedToken::idOfRefresh('a-refresh-token'), TokenKind::Refresh, 'FAMILY0000000000000000000B', 'app', $this->account->id(), ['email', 'offline_access'], null, $now, [], $now, $now->modify('+1 hour')));
 
+        $this->clients->saveConsent(Consent::grant($this->account->id(), 'app', ['email', 'offline_access'], $now));
+
         $narrow = $this->tokens()->refresh($this->client, 'a-refresh-token', 'email');
 
         self::assertSame('email offline_access', $narrow['scope']);
@@ -176,6 +179,8 @@ final class ProviderDetailsTest extends TestCase
     private function flow(string $scope): array
     {
         $authorization = $this->authorization();
+        $authorization->grantConsent($this->account, $authorization->parse($this->query(['scope' => $scope])));
+
         $code = Query::get($authorization->issueCode($authorization->parse($this->query(['scope' => $scope])), $this->account, $this->services->clock->now(), [], 'sid'), 'code');
 
         return $this->tokens()->exchangeCode($this->client, $code, 'https://app.example/cb', self::VERIFIER);

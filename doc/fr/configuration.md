@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=6354e1b2e592f9d771bcf88bbb891e6e6c5a938f91682a642f3ce210c83c3bc7 -->
+<!-- phil-dev source-sha256=f8122da85f618d8ff78666a229931b5bb241919fdd12768fb7117256a4b20682 -->
 # Configuration
 
 La configuration du bundle se trouve sous `phil_identity_provider`. Chaque option a une valeur par défaut, sauf les
@@ -62,11 +62,10 @@ phil_identity_provider:
 | `default_target` | `/` | Où mène une connexion par les authentificateurs du bundle quand rien n'a demandé de page. |
 | `open_routes` | `[]` | Les routes joignables avant la deuxième étape d'une connexion, par leur nom exact, comme la route de déconnexion ; en développement, `_wdt` et `_profiler` si la barre d'outils doit s'afficher. À côté d'elles, seuls le défi, le code qu'il envoie et la connexion par clé d'accès sont ouverts. |
 | `mailer.from` | `null` | L'expéditeur des courriels ; sans lui, rien n'est envoyé et les événements le sont quand même. |
-| `audit` | `auto` | `auto` écrit dans `phil/audit-bundle` quand il est installé, `none` nulle part, ou l'identifiant d'un `AuditRecorder`. |
+| `audit` | `auto` | `auto` écrit dans `phil/audit-bundle` quand il est enregistré avec un `serializer`, `none` nulle part, ou l'identifiant d'un `AuditRecorder`. |
 | `activity.log` | `auto` | Où lit la page d'[activité récente](activity.md) : `auto` lit `phil/audit-bundle` quand les événements y sont écrits, `none` désactive la page, ou l'identifiant d'un `ActivityLog`. |
 | `activity.days`, `activity.limit` | `90`, `50` | Jusqu'où la page remonte, de 1 à 3660 jours, et le plus d'événements qu'elle montre, de 1 à 500. |
-| `secrets.kms_key` | `null` | La clé du composant KeyManagement qui chiffre les secrets TOTP et les clés privées de signature. Avec le module `totp`, nulle, elle est refusée ; avec `oidc`, sauf si `secrets.allow_plaintext_secrets` vaut true. Une clé sans `symfony/key-management` est refusée. |
-| `secrets.allow_plaintext_secrets` | `false` | Si les clés privées de signature peuvent être gardées en clair quand aucune clé n'est réglée, comme dans les tests ; les contrôles d'accès de la base sont alors leur seule protection. Les secrets TOTP sont toujours chiffrés. |
+| `secrets.kms_key` | `null` | La clé du composant KeyManagement qui chiffre les secrets TOTP et les clés privées de signature. Avec le module `totp`, nulle, elle est refusée ; avec `oidc` aussi, sauf si les clés de signature viennent de fichiers ou d'un service (`oidc.signing_keys.source`). Une clé sans `symfony/key-management` est refusée. |
 | `secrets.encrypter`, `secrets.decrypter` | `key_management.encrypter`, `key_management.decrypter` | Les services du composant KeyManagement. |
 
 ## Modules
@@ -125,6 +124,9 @@ phil_identity_provider:
 | `passkeys.attestation.backup` | `allowed` | Si une clé d'accès qui peut être synchronisée avec d'autres appareils est `allowed` (permise), `required` (exigée) ou `forbidden` (interdite). |
 | `totp.issuer` | `null` | L'émetteur que montre l'application d'authentification ; le nom du site quand la valeur est nulle. |
 | `totp.window` | `1` | Les périodes de 30 secondes acceptées avant et après la période courante, de 0 à 10. |
+| `totp.lockout.threshold` | `10` | Les codes faux de suite sur un compte, quels que soient la session et le réseau, avant la première attente. |
+| `totp.lockout.base` | `60` | Les secondes de la première attente, doublées à chaque nouveau code faux. |
+| `totp.lockout.max` | `3600` | La plus longue attente, en secondes. |
 | `sms.sender` | `null` | Identifiant de service d'un `SmsSender` ; un texteur sur les transports SMS du composant Notifier, sans bus, quand la valeur est nulle. |
 | `sms.from` | `''` | L'expéditeur des messages texte, quand le transport en permet un. |
 | `sms.message` | `Your code: {code}` | Le texte, `{code}` étant remplacé par le code. |

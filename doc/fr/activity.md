@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a110a49b54f65a51bca7ac56d77cdb810dbcf000ed2ce5591403528e771d6838 -->
+<!-- phil-dev source-sha256=9c49dd731c0a826644f9aa605fe12c52e858c690fc3b6732b1b9e07319228338 -->
 # Activité récente
 
 La page `/account/activity` montre à un compte ce qu'il a traversé ces derniers temps, pour que son titulaire repère
@@ -19,9 +19,9 @@ que pour son titulaire : elle demande une preuve récente, comme les actions sen
 
 | Groupe | Événements |
 |---|---|
-| Connexion (`sign_in`) | `identity.session.opened`, `identity.session.closed`, `identity.sign_in.failed`, `identity.account.locked`, `identity.sign_in.risky`, `identity.recovery_codes.used`, `identity.login_link.sent`, `identity.oidc.token_reuse` |
+| Connexion (`sign_in`) | `identity.session.opened`, `identity.session.closed`, `identity.sign_in.failed`, `identity.account.locked`, `identity.sign_in.risky`, `identity.recovery_codes.used`, `identity.second_factor.failed`, `identity.second_factor.locked`, `identity.login_link.sent`, `identity.oidc.token_reuse` |
 | Appareil ou méthode (`device`) | `identity.passkey.added`, `identity.passkey.removed`, `identity.totp.enabled`, `identity.totp.disabled`, `identity.phone.verified`, `identity.phone.removed`, `identity.external.linked`, `identity.external.unlinked` |
-| Changement sensible (`change`) | `identity.account.registered`, `identity.account.registration_for_known_email`, `identity.account.email_change_requested`, `identity.account.email_changed`, `identity.account.state_changed`, `identity.address.set`, `identity.address.removed`, `identity.links.revoked`, `identity.password.changed`, `identity.password.reset_requested`, `identity.password.reset`, `identity.recovery_codes.generated`, `identity.consent.granted`, `identity.consent.withdrawn` |
+| Changement sensible (`change`) | `identity.account.registered`, `identity.account.registration_for_known_email`, `identity.account.email_change_requested`, `identity.account.email_changed`, `identity.account.state_changed`, `identity.account.unproven_methods_removed`, `identity.address.set`, `identity.address.removed`, `identity.links.revoked`, `identity.password.changed`, `identity.password.reset_requested`, `identity.password.reset`, `identity.recovery_codes.generated`, `identity.consent.granted`, `identity.consent.withdrawn` |
 
 La page laisse de côté les événements sans compte (clients inscrits, clés renouvelées), ceux de routine du
 fournisseur (jetons émis à chaque rafraîchissement, jetons révoqués par un client), ceux qui découlent d'un autre
@@ -44,8 +44,9 @@ peut lire la charge s'affiche avec sa nature et sa date seulement.
 ## Où elle lit
 
 Avec `activity.log: auto`, la valeur par défaut, la page est active quand les événements sont écrits dans
-`phil/audit-bundle` : `audit` à `auto`, et `AuditTrail` et `AuditLog` de ce paquet inscrits avant le chargement de
-celui-ci. `AuditBundleActivityLog` lit alors les lignes du segment `identity` dont l'acteur est le compte, par
+`phil/audit-bundle` : `audit` à `auto`, et ce bundle enregistré, avant ou après celui-ci, avec son `serializer` réglé :
+sans sérialiseur, il n'a pas de piste, rien n'est enregistré et la page reste éteinte, ce que dit le journal du
+compilateur du conteneur. `AuditBundleActivityLog` lit alors les lignes du segment `identity` dont l'acteur est le compte, par
 `AuditLog`, qui tient chaque lecture au locataire courant.
 
 ```yaml

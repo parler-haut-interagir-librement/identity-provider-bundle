@@ -18,6 +18,7 @@ enum IdentityEventType: string
     case EmailChanged = 'identity.account.email_changed';
     case AccountErased = 'identity.account.erased';
     case AccountStateChanged = 'identity.account.state_changed';
+    case UnprovenMethodsRemoved = 'identity.account.unproven_methods_removed';
     case AddressSet = 'identity.address.set';
     case AddressVerified = 'identity.address.verified';
     case AddressRemoved = 'identity.address.removed';
@@ -27,6 +28,8 @@ enum IdentityEventType: string
     case PasswordReset = 'identity.password.reset';
     case SignInFailed = 'identity.sign_in.failed';
     case AccountLocked = 'identity.account.locked';
+    case CodeFailed = 'identity.second_factor.failed';
+    case CodesLocked = 'identity.second_factor.locked';
     case RiskySignIn = 'identity.sign_in.risky';
     case PasskeyAdded = 'identity.passkey.added';
     case PasskeyRemoved = 'identity.passkey.removed';
@@ -58,13 +61,14 @@ enum IdentityEventType: string
     {
         return match ($this) {
             self::SessionOpened, self::SessionClosed, self::SignInFailed, self::AccountLocked, self::RiskySignIn,
+            self::CodeFailed, self::CodesLocked,
             self::RecoveryCodeUsed, self::LoginLinkSent, self::TokenReuseDetected => ActivityKind::SignIn,
             self::PasskeyAdded, self::PasskeyRemoved, self::TotpEnabled, self::TotpDisabled, self::PhoneVerified,
             self::PhoneRemoved, self::IdentityLinked, self::IdentityUnlinked => ActivityKind::Device,
             self::AccountRegistered, self::RegistrationForKnownEmail, self::EmailChangeRequested, self::EmailChanged,
             self::AccountStateChanged, self::AddressSet, self::AddressRemoved, self::LinksRevoked, self::PasswordChanged,
             self::PasswordResetRequested, self::PasswordReset, self::RecoveryCodesGenerated, self::ConsentGranted,
-            self::ConsentWithdrawn => ActivityKind::Change,
+            self::ConsentWithdrawn, self::UnprovenMethodsRemoved => ActivityKind::Change,
             self::EmailVerified, self::AddressVerified, self::AccountErased, self::TokensIssued, self::TokenRevoked,
             self::ClientRegistered, self::ClientKeysReplaced, self::SigningKeyRotated => null,
         };
