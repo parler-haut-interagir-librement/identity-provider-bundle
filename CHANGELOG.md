@@ -6,6 +6,26 @@ All notable changes to `phil/identity-provider-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.9.1-alpha - 2026-12-29
+
+### Security
+
+- Requires `phil/webauthn` 0.2: a passkey that says it is backed up without being eligible for backup is refused, at
+  registration and at sign-in, and so is an answer with a `topOrigin`, the sign of a cross-origin frame.
+- A sign-in is refused when the passkey's backup eligibility is no longer the one recorded at its registration.
+  `RelyingParty::verifyAssertion()` takes it, last and optional.
+
+### Fixed
+
+- A person who has not given their second factor signs out by the logout a client of OpenID Connect asks for: the second
+  step sent them to the challenge instead. `phil_identity_provider_oidc_end_session` joins the routes that stay open.
+
+### Changed
+
+- Accepts `phil/ddd-bundle` 0.6, the minor version its main branch opens, as well as 0.5.
+- The development requirements take `phil/webauthn-fixtures` 0.2, the minor version released with it, and no earlier
+  one.
+
 ## 0.9.0-alpha - 2026-12-26
 
 ### Added

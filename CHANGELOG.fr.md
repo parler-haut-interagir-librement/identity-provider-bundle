@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=f69038d61f93f1b514cf2641d17c8b4a0c2100a876ee70adc7cfd5caa2a91306 -->
+<!-- phil-dev source-sha256=b29a95b340fc4ff822d732f33e03cdfafb036ab6772b70292e5a6647efe6f1f4 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,27 @@
 Tous les changements notables de `phil/identity-provider-bundle` seront consignés dans ce fichier.
 
 Les mises à jour devraient suivre les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.9.1-alpha - 2026-12-29
+
+### Sécurité
+
+- Exige `phil/webauthn` 0.2 : une clé d'accès qui se dit sauvegardée sans pouvoir l'être est refusée, à l'enregistrement
+  et à la connexion, de même qu'une réponse avec un `topOrigin`, le signe d'un cadre d'une autre origine.
+- Une connexion est refusée quand la possibilité d'être sauvegardée de la clé d'accès n'est plus celle notée à son
+  enregistrement. `RelyingParty::verifyAssertion()` la reçoit, en dernier et facultatif.
+
+### Corrigé
+
+- Une personne qui n'a pas donné son deuxième facteur se déconnecte par la déconnexion que demande un client OpenID
+  Connect : la deuxième étape l'envoyait plutôt au défi. `phil_identity_provider_oidc_end_session` rejoint les routes qui
+  restent ouvertes.
+
+### Modifié
+
+- Accepte `phil/ddd-bundle` 0.6, la version mineure qu'ouvre sa branche principale, ainsi que 0.5.
+- Les dépendances de développement prennent `phil/webauthn-fixtures` 0.2, la version mineure publiée avec lui, et aucune
+  plus ancienne.
 
 ## 0.9.0-alpha - 2026-12-26
 
