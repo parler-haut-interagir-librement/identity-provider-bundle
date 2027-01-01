@@ -6,6 +6,44 @@ All notable changes to `phil/identity-provider-bundle` will be documented in thi
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.10.0-alpha - 2027-01-01
+
+**When upgrading**: with the OpenID Connect provider and its Doctrine store, run the migration that the next
+`doctrine:migrations:diff` writes, which widens two columns and keeps every row. See
+[Upgrading from 0.9.1](doc/installation.md#upgrading-from-091).
+
+### Security
+
+- The recovery codes are keyed with the secret of the site. Their key was derived while the container was built, from
+  the text `%kernel.secret%` or from the placeholder of an environment variable: the same known key on every site by
+  default, under which a copy of the table could be searched for the codes, and one that could change at a deployment.
+  **The codes made under such a key no longer work**: ask for new ones, see
+  [Upgrading from 0.9.1](doc/installation.md#upgrading-from-091). Those of a site whose `secret` is written in clear in
+  the configuration still do.
+- The access of an application whose identifier has a dot can be withdrawn: the route refused it, and the page of the
+  sessions failed where the router checks the requirements strictly.
+
+### Added
+
+- The event `identity.account.renamed`, `IdentityEventType::AccountRenamed`, when the name of an account becomes another
+  one: an application that copies the name reads the new one from the account. It carries the account alone, and shows
+  on the recent activity page; a `match` over the types needs that case.
+- `previous_secrets`: the secrets `secret` replaced still open the links sent and the recovery codes made under them,
+  and sign nothing, so that the secret may change without loss. See
+  [Rotating the secret](doc/configuration.md#rotating-the-secret).
+
+### Changed
+
+- Accepts `phil/ddd-bundle` 0.7, the minor version its main branch opens, as well as 0.5 and 0.6.
+- The development requirements accept `phil/audit-bundle` 0.5, the minor version its main branch opens, as well as
+  0.4.
+
+### Fixed
+
+- A client may send a `nonce` of up to 2048 bytes, as the authorization request allows, and register a resource of up to
+  2048 characters. Beyond 255 characters, the database refused the code or the token, or MySQL cut the value outside its
+  strict mode: the ID token then no longer answered the client's request.
+
 ## 0.9.1-alpha - 2026-12-29
 
 ### Security

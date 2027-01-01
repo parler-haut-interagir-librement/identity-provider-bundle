@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=b29a95b340fc4ff822d732f33e03cdfafb036ab6772b70292e5a6647efe6f1f4 -->
+<!-- phil-dev source-sha256=c556181e973cee88bf00a1e8ca7f0adfe21eb701d49b4aa534327d36f6f6b00b -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,44 @@
 Tous les changements notables de `phil/identity-provider-bundle` seront consignés dans ce fichier.
 
 Les mises à jour devraient suivre les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.10.0-alpha - 2027-01-01
+
+**À la mise à niveau** : avec le fournisseur OpenID Connect et son stockage Doctrine, exécutez la migration que le
+prochain `doctrine:migrations:diff` écrit, qui agrandit deux colonnes et garde chaque ligne. Voir
+[Mise à niveau depuis 0.9.1](doc/fr/installation.md#mise-à-niveau-depuis-091).
+
+### Sécurité
+
+- Les codes de récupération ont pour clé le secret du site. Leur clé était dérivée pendant la construction du conteneur,
+  du texte `%kernel.secret%` ou du repère d'une variable d'environnement : par défaut la même clé, connue, sur tous les
+  sites, sous laquelle les codes pouvaient être cherchés dans une copie de la table, et une clé qui pouvait changer à un
+  déploiement. **Les codes faits sous une telle clé ne marchent plus** : demandez-en de nouveaux, voir
+  [Mise à niveau depuis 0.9.1](doc/fr/installation.md#mise-à-niveau-depuis-091). Ceux d'un site dont `secret` est écrit
+  en clair dans la configuration marchent encore.
+- L'accès d'une application dont l'identifiant a un point peut être retiré : la route le refusait, et la page des
+  sessions tombait en erreur là où le routeur vérifie strictement les contraintes.
+
+### Ajouté
+
+- L'événement `identity.account.renamed`, `IdentityEventType::AccountRenamed`, quand le nom d'un compte en devient un
+  autre : une application qui copie le nom lit le nouveau dans le compte. Il ne porte que le compte, et paraît à la page
+  de l'activité récente ; un `match` sur les types doit prévoir ce cas.
+- `previous_secrets` : les secrets que `secret` a remplacés ouvrent encore les liens envoyés et les codes de
+  récupération faits sous eux, et ne signent rien, si bien que le secret peut changer sans rien perdre. Voir
+  [Changer le secret](doc/fr/configuration.md#changer-le-secret).
+
+### Modifié
+
+- Accepte `phil/ddd-bundle` 0.7, la version mineure qu'ouvre sa branche principale, ainsi que 0.5 et 0.6.
+- Les dépendances de développement acceptent `phil/audit-bundle` 0.5, la version mineure qu'ouvre sa branche
+  principale, en plus de la 0.4.
+
+### Corrigé
+
+- Un client peut envoyer un `nonce` d'au plus 2048 octets, comme la demande d'autorisation le permet, et enregistrer une
+  ressource d'au plus 2048 caractères. Au-delà de 255 caractères, la base refusait le code ou le jeton, ou MySQL coupait
+  la valeur hors de son mode strict : le jeton d'identité ne répondait alors plus à la demande du client.
 
 ## 0.9.1-alpha - 2026-12-29
 

@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=f91f886cc40077e4b749c9bd84f3bab8cc02ac70daaa8b4bff5d2ed11e6a68c9 -->
+<!-- phil-dev source-sha256=af3e2b772d1e806819d6b5b8d89ffe2156006022c7bdfa6635590e559d3850bc -->
 # Installation
 
 ```sh
@@ -30,6 +30,16 @@ Phil\IdentityProviderBundle\PhilIdentityProviderBundle::class => ['all' => true]
 
 Le bundle associe à Doctrine les tables des modules activés et préconfigure le hacheur de mots de passe de ses
 utilisateurs : Argon2id (`sodium`). Générez la migration des tables avec `bin/console doctrine:migrations:diff`.
+
+## Mise à niveau depuis 0.9.1
+
+- `nonce` de `phil_identity_code` et `audience` de `phil_identity_token` passent de 255 à 2048 caractères : exécutez
+  `bin/console doctrine:migrations:diff`, puis migrez. Aucune ligne ne change.
+- Avec le module `recovery_codes`, sauf si `secret` est écrit en clair dans la configuration, les codes de récupération
+  faits avant cette version ne marchent plus : leur clé était connue. Demandez à chaque personne d'en faire de nouveaux
+  depuis `/account/two-factor`, avec le code de son application d'authentification, avant d'en avoir besoin.
+  `SELECT COUNT(*) FROM phil_identity_recovery_codes WHERE created_at < '<date de la mise à niveau, en UTC>'` compte
+  ceux qui restent.
 
 ## Mise à niveau depuis 0.9.0
 

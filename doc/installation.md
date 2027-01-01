@@ -26,6 +26,15 @@ Phil\IdentityProviderBundle\PhilIdentityProviderBundle::class => ['all' => true]
 The bundle maps the tables of the modules turned on for Doctrine and prepends the password hasher of its users:
 Argon2id (`sodium`). Generate the migration of the tables with `bin/console doctrine:migrations:diff`.
 
+## Upgrading from 0.9.1
+
+- `nonce` of `phil_identity_code` and `audience` of `phil_identity_token` go from 255 to 2048 characters: run
+  `bin/console doctrine:migrations:diff` and migrate. No row changes.
+- With the module `recovery_codes`, unless `secret` is written in clear in the configuration, the recovery codes made
+  before this version no longer work: their key was known. Ask each person to make new ones from `/account/two-factor`,
+  with the code of their authenticator application, before they need them.
+  `SELECT COUNT(*) FROM phil_identity_recovery_codes WHERE created_at < '<date of the upgrade, UTC>'` counts those left.
+
 ## Upgrading from 0.9.0
 
 - `phil_identity_provider_oidc_end_session` stays open before the second step: remove it from `open_routes` if you listed
